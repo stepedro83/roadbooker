@@ -1,0 +1,245 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <linearGradient id="bgGlow" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1018"/>
+      <stop offset="100%" stop-color="#141c29"/>
+    </linearGradient>
+    <linearGradient id="bezelGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2a323f"/>
+      <stop offset="50%" stop-color="#191f28"/>
+      <stop offset="100%" stop-color="#0d1117"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="8" stdDeviation="14" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+    <clipPath id="screenClip">
+      <rect x="44" y="42" width="1192" height="636" rx="22"/>
+    </clipPath>
+    <clipPath id="activeDiagClip">
+      <rect x="706" y="138" width="224" height="164"/>
+    </clipPath>
+  </defs>
+
+  <!-- Outer presentation backdrop -->
+  <rect width="1280" height="720" fill="url(#bgGlow)"/>
+  <circle cx="220" cy="80" r="240" fill="#0055cc" opacity="0.14"/>
+  <circle cx="1080" cy="640" r="260" fill="#ffb300" opacity="0.09"/>
+
+  <!-- Subtle header badge outside bezel -->
+  <text x="640" y="27" text-anchor="middle" fill="#9fb0c7" font-size="13" font-weight="700" letter-spacing="2">ANDROID AUTO · NAVIGATIONTEMPLATE SURFACE · 16:9 HEAD UNIT</text>
+
+  <!-- Head unit bezel -->
+  <rect x="28" y="34" width="1224" height="652" rx="30" fill="url(#bezelGrad)" stroke="#3b4658" stroke-width="2" filter="url(#shadow)"/>
+
+  <!-- Head unit screen -->
+  <g clip-path="url(#screenClip)">
+    <!-- Screen background -->
+    <rect x="44" y="42" width="1192" height="636" fill="#eef1f5"/>
+
+    <!-- Left Android Auto rail (82px) -->
+    <rect x="44" y="42" width="82" height="636" fill="#0c1118"/>
+    <line x1="126" y1="42" x2="126" y2="678" stroke="#1f2937" stroke-width="1.5"/>
+
+    <!-- AA Clock & Signal -->
+    <text x="85" y="96" text-anchor="middle" fill="#ffffff" font-size="22" font-weight="700">14:28</text>
+    <text x="85" y="122" text-anchor="middle" fill="#7c8ea6" font-size="11" font-weight="700">5G · GPS</text>
+
+    <!-- Signal bars -->
+    <rect x="70" y="140" width="4" height="6" rx="1" fill="#4ade80"/>
+    <rect x="77" y="137" width="4" height="9" rx="1" fill="#4ade80"/>
+    <rect x="84" y="134" width="4" height="12" rx="1" fill="#4ade80"/>
+    <rect x="91" y="130" width="4" height="16" rx="1" fill="#4ade80"/>
+
+    <!-- Active app icon (Roadbooker) -->
+    <rect x="61" y="210" width="48" height="48" rx="14" fill="#0055cc"/>
+    <path d="M85 247 L85 227 L96 221" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <polygon points="99,219 91,218 96,227" fill="#ffb300"/>
+    <circle cx="85" cy="247" r="3.5" fill="#ffb300"/>
+
+    <!-- Secondary AA icons -->
+    <circle cx="85" cy="306" r="21" fill="#182230"/>
+    <path d="M77 306 Q85 296 93 306 Q85 316 77 306 Z" fill="none" stroke="#94a3b8" stroke-width="2"/>
+    <circle cx="85" cy="306" r="3" fill="#94a3b8"/>
+
+    <circle cx="85" cy="368" r="21" fill="#182230"/>
+    <path d="M78 363 L85 359 L92 363 L92 372 L85 376 L78 372 Z" fill="none" stroke="#94a3b8" stroke-width="2"/>
+
+    <!-- AA App Drawer (bottom) -->
+    <circle cx="85" cy="574" r="22" fill="#1f2937"/>
+    <circle cx="78" cy="567" r="2.6" fill="#e2e8f0"/>
+    <circle cx="85" cy="567" r="2.6" fill="#e2e8f0"/>
+    <circle cx="92" cy="567" r="2.6" fill="#e2e8f0"/>
+    <circle cx="78" cy="574" r="2.6" fill="#e2e8f0"/>
+    <circle cx="85" cy="574" r="2.6" fill="#e2e8f0"/>
+    <circle cx="92" cy="574" r="2.6" fill="#e2e8f0"/>
+    <circle cx="78" cy="581" r="2.6" fill="#e2e8f0"/>
+    <circle cx="85" cy="581" r="2.6" fill="#e2e8f0"/>
+    <circle cx="92" cy="581" r="2.6" fill="#e2e8f0"/>
+
+    <!-- Mic button -->
+    <circle cx="85" cy="634" r="21" fill="#182230"/>
+    <rect x="81" y="622" width="8" height="14" rx="4" fill="#60a5fa"/>
+    <path d="M77 632 A8 8 0 0 0 93 632 M85 640 L85 645" fill="none" stroke="#60a5fa" stroke-width="2" stroke-linecap="round"/>
+
+    <!-- ================= TOP ACTION STRIP (AA primaryStrip) ================= -->
+    <rect x="142" y="54" width="380" height="58" rx="18" fill="#101620" opacity="0.94"/>
+    <text x="164" y="90" fill="#ffffff" font-size="16" font-weight="800" letter-spacing="0.6">ROADBOOKER</text>
+    <rect x="296" y="68" width="66" height="30" rx="8" fill="#2e7d32"/>
+    <text x="329" y="88" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="800">OSM</text>
+    <text x="380" y="88" fill="#cbd5e1" font-size="13" font-weight="700">STAGE 1 · TET</text>
+
+    <rect x="756" y="54" width="464" height="58" rx="18" fill="#101620" opacity="0.94"/>
+    <!-- ▲ -->
+    <rect x="768" y="63" width="94" height="40" rx="12" fill="#1f2a3a"/>
+    <text x="815" y="90" text-anchor="middle" fill="#ffffff" font-size="18" font-weight="800">▲</text>
+    <!-- ▼ -->
+    <rect x="872" y="63" width="94" height="40" rx="12" fill="#1f2a3a"/>
+    <text x="919" y="90" text-anchor="middle" fill="#ffffff" font-size="18" font-weight="800">▼</text>
+    <!-- Map -->
+    <rect x="976" y="63" width="112" height="40" rx="12" fill="#0055cc"/>
+    <text x="1032" y="89" text-anchor="middle" fill="#ffffff" font-size="16" font-weight="800">Map</text>
+    <!-- Menu -->
+    <rect x="1098" y="63" width="110" height="40" rx="12" fill="#1f2a3a"/>
+    <text x="1153" y="89" text-anchor="middle" fill="#ffffff" font-size="16" font-weight="800">Menu</text>
+
+    <!-- ================= LEFT COCKPIT CARD (36%) ================= -->
+    <rect x="142" y="128" width="380" height="468" rx="20" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+
+    <!-- Speed Limit DZ Badge (top right of left card) -->
+    <circle cx="468" cy="182" r="34" fill="#ffffff" stroke="#d40000" stroke-width="7"/>
+    <text x="468" y="193" text-anchor="middle" fill="#11161c" font-size="28" font-weight="900">30</text>
+    <text x="468" y="232" text-anchor="middle" fill="#d40000" font-size="11" font-weight="900">DZ ACTIVE</text>
+
+    <!-- CAP Compass heading -->
+    <text x="276" y="170" text-anchor="middle" fill="#64748b" font-size="16" font-weight="800" letter-spacing="3">CAP</text>
+    <text x="276" y="256" text-anchor="middle" fill="#0f172a" font-size="88" font-weight="900">228</text>
+    <text x="358" y="206" fill="#64748b" font-size="30" font-weight="800">°</text>
+    <text x="276" y="286" text-anchor="middle" fill="#64748b" font-size="15" font-weight="700">ALT 1 240 m · SW</text>
+
+    <!-- Blue ODO Band -->
+    <rect x="164" y="310" width="336" height="106" rx="16" fill="#0055cc"/>
+    <text x="184" y="336" fill="#bfdbfe" font-size="14" font-weight="800" letter-spacing="1.5">TOTAL ODO</text>
+    <text x="332" y="395" text-anchor="middle" fill="#ffffff" font-size="70" font-weight="900">213,07</text>
+
+    <!-- PART readout -->
+    <text x="332" y="458" text-anchor="middle" fill="#0f172a" font-size="36" font-weight="900">PART  0,42</text>
+    <line x1="176" y1="478" x2="488" y2="478" stroke="#e2e8f0" stroke-width="2"/>
+
+    <!-- Speed & Timer -->
+    <text x="332" y="514" text-anchor="middle" fill="#0f172a" font-size="28" font-weight="800">54 km/h  ·  18:42</text>
+
+    <!-- Open Waypoint Repeater Pill -->
+    <rect x="164" y="534" width="336" height="46" rx="12" fill="#2e7d32"/>
+    <text x="332" y="564" text-anchor="middle" fill="#ffffff" font-size="21" font-weight="900">WPM 4 OPEN · 620 m · 231°</text>
+
+    <!-- ================= RIGHT ROLLING FIM ROADBOOK (3 rows) ================= -->
+
+    <!-- Row 1: ACTIVE TULIP (#14) -->
+    <g>
+      <rect x="538" y="128" width="682" height="152" fill="#fff8d0" stroke="#ffb300" stroke-width="5"/>
+      <!-- Distance col -->
+      <line x1="706" y1="128" x2="706" y2="280" stroke="#1e293b" stroke-width="2"/>
+      <!-- Marginal badge -->
+      <rect x="548" y="136" width="44" height="26" rx="5" fill="#11161c"/>
+      <text x="570" y="155" text-anchor="middle" fill="#ffffff" font-size="16" font-weight="900">14</text>
+      <!-- WPM circle -->
+      <circle cx="678" cy="150" r="18" fill="#00bcd4"/>
+      <text x="678" y="154" text-anchor="middle" fill="#000000" font-size="10" font-weight="900">WPM</text>
+      <!-- Total km blue band -->
+      <rect x="540" y="176" width="165" height="44" fill="#0055cc"/>
+      <text x="622" y="208" text-anchor="middle" fill="#ffffff" font-size="30" font-weight="900">213,07</text>
+      <!-- Partial km -->
+      <text x="618" y="258" text-anchor="middle" fill="#11161c" font-size="32" font-weight="900">0,42</text>
+      <text x="686" y="264" text-anchor="middle" fill="#2e7d32" font-size="28" font-weight="900">↓</text>
+
+      <!-- Diagram col -->
+      <rect x="706" y="130" width="246" height="148" fill="#ffffff"/>
+      <line x1="952" y1="128" x2="952" y2="280" stroke="#1e293b" stroke-width="2"/>
+      <!-- Multi-branch junction tulip -->
+      <line x1="829" y1="262" x2="829" y2="206" stroke="#0055cc" stroke-width="9" stroke-linecap="round"/>
+      <circle cx="829" cy="262" r="8" fill="#0055cc"/>
+      <!-- Untaken branches -->
+      <line x1="829" y1="206" x2="770" y2="206" stroke="#282828" stroke-width="5.5" stroke-linecap="round"/>
+      <line x1="829" y1="206" x2="884" y2="242" stroke="#282828" stroke-width="5" stroke-linecap="round"/>
+      <!-- Taken right-up branch -->
+      <line x1="829" y1="206" x2="882" y2="154" stroke="#0055cc" stroke-width="9" stroke-linecap="round"/>
+      <polygon points="894,142 868,150 886,168" fill="#0055cc"/>
+      <!-- Landmark: Tree (left) -->
+      <line x1="744" y1="180" x2="744" y2="196" stroke="#5d4037" stroke-width="4"/>
+      <polygon points="744,148 728,182 760,182" fill="#2e7d32"/>
+      <!-- Landmark: Hut/Building (right) -->
+      <path d="M906 206 L906 190 L918 178 L930 190 L930 206 Z" fill="none" stroke="#11161c" stroke-width="3.2" stroke-linejoin="round"/>
+
+      <!-- Description col -->
+      <text x="970" y="176" fill="#11161c" font-size="38" font-weight="900">228</text>
+      <text x="970" y="209" fill="#11161c" font-size="20" font-weight="800">KP / GRV → TRK</text>
+      <text x="970" y="236" fill="#11161c" font-size="18" font-weight="700">TREE L · HUT R</text>
+      <text x="970" y="264" fill="#475569" font-size="13" font-weight="700">track grade3 · 1 240 m</text>
+    </g>
+
+    <!-- Row 2: SPEED ZONE (#15) -->
+    <g>
+      <rect x="538" y="286" width="682" height="152" fill="#ffffff" stroke="#f57c00" stroke-width="5"/>
+      <!-- Distance col with short-prev green highlight -->
+      <rect x="540" y="288" width="166" height="148" fill="#c8f5c8"/>
+      <line x1="706" y1="286" x2="706" y2="438" stroke="#1e293b" stroke-width="2"/>
+      <rect x="548" y="294" width="44" height="26" rx="5" fill="#11161c"/>
+      <text x="570" y="313" text-anchor="middle" fill="#ffffff" font-size="16" font-weight="900">15</text>
+      <rect x="540" y="334" width="165" height="44" fill="#0055cc"/>
+      <text x="622" y="366" text-anchor="middle" fill="#ffffff" font-size="30" font-weight="900">213,32</text>
+      <text x="622" y="416" text-anchor="middle" fill="#11161c" font-size="32" font-weight="900">0,25</text>
+
+      <!-- Diagram col: DZ orange circle + water/ford hint -->
+      <line x1="952" y1="286" x2="952" y2="438" stroke="#1e293b" stroke-width="2"/>
+      <circle cx="829" cy="362" r="44" fill="#f57c00" stroke="#11161c" stroke-width="4"/>
+      <text x="829" y="373" text-anchor="middle" fill="#11161c" font-size="30" font-weight="900">30</text>
+      <!-- Ford waves right -->
+      <line x1="898" y1="354" x2="932" y2="354" stroke="#0055cc" stroke-width="4" stroke-linecap="round"/>
+      <line x1="898" y1="368" x2="932" y2="368" stroke="#0055cc" stroke-width="4" stroke-linecap="round"/>
+
+      <!-- Description col -->
+      <text x="970" y="334" fill="#11161c" font-size="38" font-weight="900">231</text>
+      <text x="970" y="367" fill="#d40000" font-size="22" font-weight="900">DZ 30 — VILLAGE</text>
+      <text x="970" y="394" fill="#11161c" font-size="18" font-weight="700">FORD AHEAD</text>
+      <text x="970" y="422" fill="#475569" font-size="13" font-weight="700">residential · 1 205 m</text>
+    </g>
+
+    <!-- Row 3: DANGER 3 HAIRPIN (#16) -->
+    <g>
+      <rect x="538" y="444" width="682" height="152" fill="#ffffff" stroke="#d40000" stroke-width="5"/>
+      <line x1="706" y1="444" x2="706" y2="596" stroke="#1e293b" stroke-width="2"/>
+      <rect x="548" y="452" width="44" height="26" rx="5" fill="#11161c"/>
+      <text x="570" y="471" text-anchor="middle" fill="#ffffff" font-size="16" font-weight="900">16</text>
+      <rect x="540" y="492" width="165" height="44" fill="#0055cc"/>
+      <text x="622" y="524" text-anchor="middle" fill="#ffffff" font-size="30" font-weight="900">214,80</text>
+      <text x="622" y="574" text-anchor="middle" fill="#11161c" font-size="32" font-weight="900">1,48</text>
+
+      <!-- Diagram col: Hairpin left + !!! -->
+      <line x1="952" y1="444" x2="952" y2="596" stroke="#1e293b" stroke-width="2"/>
+      <path d="M852 554 L852 496 A23 23 0 0 0 806 496 L806 534" fill="none" stroke="#0055cc" stroke-width="8" stroke-linecap="round"/>
+      <polygon points="806,552 795,529 817,529" fill="#0055cc"/>
+      <circle cx="852" cy="554" r="6.5" fill="#0055cc"/>
+      <!-- Gate icon left -->
+      <path d="M736 504 L736 536 M762 504 L762 536 M736 520 L762 520" stroke="#d40000" stroke-width="3.5" stroke-linecap="round"/>
+      <text x="829" y="586" text-anchor="middle" fill="#d40000" font-size="28" font-weight="900" letter-spacing="4">!!!</text>
+
+      <!-- Description col -->
+      <text x="970" y="492" fill="#11161c" font-size="38" font-weight="900">045</text>
+      <text x="970" y="525" fill="#d40000" font-size="21" font-weight="900">!!! HAIRPIN L</text>
+      <text x="970" y="552" fill="#11161c" font-size="18" font-weight="700">GATE · ROCKY DROP</text>
+      <text x="970" y="580" fill="#475569" font-size="13" font-weight="700">path · 1 118 m</text>
+    </g>
+
+    <!-- ================= BOTTOM ICO ACTION STRIP (AA mapActionStrip) ================= -->
+    <rect x="142" y="610" width="1078" height="56" rx="18" fill="#101620" opacity="0.96"/>
+    <text x="172" y="644" fill="#94a3b8" font-size="13" font-weight="800" letter-spacing="1.2">ICO TRIPMETER</text>
+    <rect x="336" y="619" width="186" height="38" rx="11" fill="#1f2a3a" stroke="#3b4c63" stroke-width="1"/>
+    <text x="429" y="644" text-anchor="middle" fill="#ffffff" font-size="18" font-weight="900">− 0,01</text>
+    <rect x="536" y="619" width="186" height="38" rx="11" fill="#1f2a3a" stroke="#3b4c63" stroke-width="1"/>
+    <text x="629" y="644" text-anchor="middle" fill="#ffffff" font-size="18" font-weight="900">+ 0,01</text>
+    <rect x="736" y="619" width="224" height="38" rx="11" fill="#0055cc"/>
+    <text x="848" y="644" text-anchor="middle" fill="#ffffff" font-size="18" font-weight="900">SNAP TO TULIP</text>
+    <rect x="974" y="619" width="224" height="38" rx="11" fill="#334155"/>
+    <text x="1086" y="644" text-anchor="middle" fill="#ffffff" font-size="18" font-weight="900">RST PARTIAL</text>
+  </g>
+</svg>
