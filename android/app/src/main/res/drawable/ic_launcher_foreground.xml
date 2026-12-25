@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- White tulip card -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30,26h48c3.3,0 6,2.7 6,6v44c0,3.3 -2.7,6 -6,6H30c-3.3,0 -6,-2.7 -6,-6V32C24,28.7 26.7,26 30,26z" />
+    <!-- Untaken side track -->
+    <path
+        android:strokeColor="#333333"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M54,54L36,54" />
+    <!-- Blue taken rally tulip -->
+    <path
+        android:strokeColor="#0055CC"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M54,72L54,48L68,38" />
+    <!-- Arrowhead -->
+    <path
+        android:fillColor="#0055CC"
+        android:pathData="M74,34L62,36L69,46z" />
+    <!-- Origin dot -->
+    <path
+        android:fillColor="#0055CC"
+        android:pathData="M54,72m-4.5,0a4.5,4.5 0 1,0 9,0a4.5,4.5 0 1,0 -9,0" />
+</vector>

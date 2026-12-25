@@ -1,0 +1,402 @@
+package ch.pedretti.roadbooker.service
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.view.KeyEvent
+import ch.pedretti.roadbooker.canvas.SlippyTileCache
+import ch.pedretti.roadbooker.core.AudioCue
+import ch.pedretti.roadbooker.core.DriveMode
+import ch.pedretti.roadbooker.core.RallySimEngine
+import ch.pedretti.roadbooker.core.RallySnapshot
+import ch.pedretti.roadbooker.core.RoadbookBundle
+import ch.pedretti.roadbooker.data.RoadbookRepository
+import ch.pedretti.roadbooker.data.StoredRoadbook
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+data class RallyUiState(
+    val activeId: String? = null,
+    val bundle: RoadbookBundle? = null,
+    val snapshot: RallySnapshot? = null,
+    val library: List<StoredRoadbook> = emptyList(),
+    val loading: Boolean = false,
+    val error: String? = null,
+    val showMap: Boolean = false,
+    val nightMode: Boolean = false,
+    val keepScreenOn: Boolean = true,
+    val lastHardwareKeyLabel: String? = null,
+    val timeScale: Double = 1.0,
+)
+
+object RallySessionManager : SensorEventListener {
+    private const val PREFS_NAME = "roadbooker_prefs"
+    private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var prefs: SharedPreferences? = null
+    private var repo: RoadbookRepository? = null
+    private var engine: RallySimEngine? = null
+    private var tickerJob: Job? = null
+    private var sensorManager: SensorManager? = null
+    private var toneGen: ToneGenerator? = null
+    private var lastLiveMs: Long = 0L
+
+    private val _state = MutableStateFlow(RallyUiState())
+    val state: StateFlow<RallyUiState> = _state.asStateFlow()
+
+    fun init(context: Context) {
+        if (repo != null) return
+        val appCtx = context.applicationContext
+        val sp = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs = sp
+        val keepOn = sp.getBoolean(KEY_KEEP_SCREEN_ON, true)
+        SlippyTileCache.init(appCtx)
+        repo = RoadbookRepository(appCtx)
+        sensorManager = appCtx.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        toneGen = runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60) }.getOrNull()
+
+        val list = repo!!.listRoadbooks()
+        _state.value = _state.value.copy(library = list, keepScreenOn = keepOn)
+        if (list.isNotEmpty() && _state.value.bundle == null) {
+            scope.launch { selectRoadbook(list.first().id, 1) }
+        }
+        registerCompassSensor()
+    }
+
+    private fun registerCompassSensor() {
+        val sm = sensorManager ?: return
+        val rot = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) ?: return
+        sm.registerListener(this, rot, SensorManager.SENSOR_DELAY_UI)
+    }
+
+    override fun onSensorChanged(event: SensorEvent?) {
+        if (event?.sensor?.type != Sensor.TYPE_ROTATION_VECTOR) return
+        val eng = engine ?: return
+        if (eng.mode != DriveMode.LIVE_GPS) return
+        val rotMatrix = FloatArray(9)
+        SensorManager.getRotationMatrixFromVector(rotMatrix, event.values)
+        val orientation = FloatArray(3)
+        SensorManager.getOrientation(rotMatrix, orientation)
+        val azimuthDeg = Math.toDegrees(orientation[0].toDouble())
+        eng.onCompassHeading(azimuthDeg)
+        pushSnapshot()
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+
+    fun importGpx(displayName: String, xmlBytes: ByteArray, useOsm: Boolean = true) {
+        val r = repo ?: return
+        scope.launch {
+            _state.value = _state.value.copy(loading = true, error = null)
+            runCatching { r.importGpx(displayName, xmlBytes, useOsm) }
+                .onSuccess { (id, bundle) ->
+                    attachBundle(id, bundle)
+                    _state.value = _state.value.copy(library = r.listRoadbooks(), loading = false)
+                }
+                .onFailure { exc ->
+                    _state.value = _state.value.copy(loading = false, error = exc.message ?: "Import failed")
+                }
+        }
+    }
+
+    fun selectRoadbook(id: String, stageIndex: Int, forceRefreshOsm: Boolean = false) {
+        val r = repo ?: return
+        scope.launch {
+            _state.value = _state.value.copy(loading = true, error = null)
+            runCatching { r.loadStage(id, stageIndex, forceRefreshOsm = forceRefreshOsm, useOsm = true) }
+                .onSuccess { bundle ->
+                    attachBundle(id, bundle)
+                    _state.value = _state.value.copy(library = r.listRoadbooks(), loading = false)
+                }
+                .onFailure { exc ->
+                    _state.value = _state.value.copy(loading = false, error = exc.message ?: "Load failed")
+                }
+        }
+    }
+
+    private fun attachBundle(id: String, bundle: RoadbookBundle) {
+        val prevMode = engine?.mode ?: DriveMode.REPLAY
+        val eng = RallySimEngine(bundle).also {
+            it.setMode(prevMode)
+            it.timeScale = _state.value.timeScale
+        }
+        engine = eng
+        _state.value = _state.value.copy(activeId = id, bundle = bundle, snapshot = eng.snapshot())
+        ensureTicker()
+    }
+
+    private fun ensureTicker() {
+        tickerJob?.cancel()
+        tickerJob = scope.launch {
+            var lastMs = System.currentTimeMillis()
+            while (isActive) {
+                delay(120L)
+                val now = System.currentTimeMillis()
+                val dt = (now - lastMs) / 1000.0
+                lastMs = now
+                val eng = engine ?: continue
+                if (eng.running && eng.mode != DriveMode.LIVE_GPS) {
+                    val snap = eng.tick(dt)
+                    playAudioCues(eng.drainAudioCues())
+                    _state.value = _state.value.copy(snapshot = snap)
+                }
+            }
+        }
+    }
+
+    private fun playAudioCues(cues: List<AudioCue>) {
+        val tg = toneGen ?: return
+        for (cue in cues) {
+            when (cue) {
+                AudioCue.WP_OPEN -> tg.startTone(ToneGenerator.TONE_PROP_BEEP, 120)
+                AudioCue.WP_VALIDATED -> tg.startTone(ToneGenerator.TONE_PROP_ACK, 200)
+                AudioCue.OVERSPEED -> tg.startTone(ToneGenerator.TONE_SUP_ERROR, 180)
+            }
+        }
+    }
+
+    fun onLiveLocation(
+        lat: Double,
+        lon: Double,
+        speedMps: Float,
+        bearingDeg: Float,
+        altitudeM: Double?,
+        hasBearing: Boolean,
+    ) {
+        val eng = engine ?: return
+        if (eng.mode != DriveMode.LIVE_GPS) return
+        val now = System.currentTimeMillis()
+        val dt = if (lastLiveMs == 0L) 1.0 else ((now - lastLiveMs) / 1000.0).coerceIn(0.1, 5.0)
+        lastLiveMs = now
+        val snap = eng.onLiveLocation(lat, lon, speedMps, bearingDeg, altitudeM, hasBearing, dt)
+        playAudioCues(eng.drainAudioCues())
+        _state.value = _state.value.copy(snapshot = snap)
+    }
+
+    fun togglePlayPause() {
+        val eng = engine ?: return
+        if (eng.running) eng.pause() else eng.play()
+        pushSnapshot()
+    }
+
+    fun resetStage() {
+        engine?.reset()
+        pushSnapshot()
+    }
+
+    fun setMode(mode: DriveMode) {
+        engine?.setMode(mode)
+        lastLiveMs = 0L
+        pushSnapshot()
+    }
+
+    fun setTimeScale(scale: Double) {
+        engine?.timeScale = scale
+        _state.value = _state.value.copy(timeScale = scale)
+    }
+
+    fun setTargetSpeed(kph: Double) {
+        engine?.targetSpeedKph = kph
+    }
+
+    fun seekKm(km: Double) {
+        engine?.seekKm(km)
+        pushSnapshot()
+    }
+
+    fun adjustOdo(deltaKm: Double) {
+        engine?.adjustOdo(deltaKm)
+        pushSnapshot()
+    }
+
+    fun snapOdo() {
+        engine?.snapOdoToActiveTulip()
+        pushSnapshot()
+    }
+
+    fun resetPartial() {
+        engine?.resetPartial()
+        pushSnapshot()
+    }
+
+    fun scrollTulip(delta: Int) {
+        engine?.scrollTulip(delta)
+        pushSnapshot()
+    }
+
+    fun toggleAutoScroll() {
+        val eng = engine ?: return
+        eng.autoScroll = !eng.autoScroll
+        pushSnapshot()
+    }
+
+    fun toggleMap() {
+        _state.value = _state.value.copy(showMap = !_state.value.showMap)
+    }
+
+    fun toggleNightMode() {
+        _state.value = _state.value.copy(nightMode = !_state.value.nightMode)
+    }
+
+    fun setKeepScreenOn(enabled: Boolean) {
+        prefs?.edit()?.putBoolean(KEY_KEEP_SCREEN_ON, enabled)?.apply()
+        _state.value = _state.value.copy(keepScreenOn = enabled)
+    }
+
+    fun clearError() {
+        _state.value = _state.value.copy(error = null)
+    }
+
+    fun reportError(message: String) {
+        _state.value = _state.value.copy(loading = false, error = message)
+    }
+
+    fun isHandledHardwareKey(keyCode: Int): Boolean = when (keyCode) {
+        KeyEvent.KEYCODE_VOLUME_UP,
+        KeyEvent.KEYCODE_DPAD_UP,
+        KeyEvent.KEYCODE_F1,
+        KeyEvent.KEYCODE_W,
+        KeyEvent.KEYCODE_PAGE_UP,
+        KeyEvent.KEYCODE_BUTTON_Y,
+        KeyEvent.KEYCODE_VOLUME_DOWN,
+        KeyEvent.KEYCODE_DPAD_DOWN,
+        KeyEvent.KEYCODE_F2,
+        KeyEvent.KEYCODE_S,
+        KeyEvent.KEYCODE_PAGE_DOWN,
+        KeyEvent.KEYCODE_BUTTON_A,
+        KeyEvent.KEYCODE_DPAD_LEFT,
+        KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+        KeyEvent.KEYCODE_F3,
+        KeyEvent.KEYCODE_A,
+        KeyEvent.KEYCODE_MINUS,
+        KeyEvent.KEYCODE_DPAD_RIGHT,
+        KeyEvent.KEYCODE_MEDIA_NEXT,
+        KeyEvent.KEYCODE_F4,
+        KeyEvent.KEYCODE_D,
+        KeyEvent.KEYCODE_PLUS,
+        KeyEvent.KEYCODE_EQUALS,
+        KeyEvent.KEYCODE_ENTER,
+        KeyEvent.KEYCODE_DPAD_CENTER,
+        KeyEvent.KEYCODE_NUMPAD_ENTER,
+        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+        KeyEvent.KEYCODE_F5,
+        KeyEvent.KEYCODE_C,
+        KeyEvent.KEYCODE_R,
+        KeyEvent.KEYCODE_M,
+        KeyEvent.KEYCODE_F6,
+        KeyEvent.KEYCODE_SPACE,
+        KeyEvent.KEYCODE_F7 -> true
+        else -> false
+    }
+
+    /** Routes Bluetooth handlebar buttons (Vol/DPAD/Media/HID/Gamepad keys). Returns true if consumed. */
+    fun handleHardwareKey(
+        keyCode: Int,
+        repeatCount: Int = 0,
+        isLongPress: Boolean = false,
+    ): Boolean {
+        val keyName = KeyEvent.keyCodeToString(keyCode)
+        val actionLabel: String? = when (keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP,
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_F1,
+            KeyEvent.KEYCODE_W,
+            KeyEvent.KEYCODE_PAGE_UP,
+            KeyEvent.KEYCODE_BUTTON_Y -> {
+                scrollTulip(-1)
+                "Roll UP (prev tulip)"
+            }
+            KeyEvent.KEYCODE_VOLUME_DOWN,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_F2,
+            KeyEvent.KEYCODE_S,
+            KeyEvent.KEYCODE_PAGE_DOWN,
+            KeyEvent.KEYCODE_BUTTON_A -> {
+                scrollTulip(1)
+                "Roll DOWN (next tulip)"
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+            KeyEvent.KEYCODE_F3,
+            KeyEvent.KEYCODE_A,
+            KeyEvent.KEYCODE_MINUS -> {
+                val step = if (repeatCount >= 5) -0.10 else -0.01
+                adjustOdo(step)
+                if (repeatCount >= 5) "ODO -0,10" else "ODO -0,01"
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_MEDIA_NEXT,
+            KeyEvent.KEYCODE_F4,
+            KeyEvent.KEYCODE_D,
+            KeyEvent.KEYCODE_PLUS,
+            KeyEvent.KEYCODE_EQUALS -> {
+                val step = if (repeatCount >= 5) 0.10 else 0.01
+                adjustOdo(step)
+                if (repeatCount >= 5) "ODO +0,10" else "ODO +0,01"
+            }
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_NUMPAD_ENTER,
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+            KeyEvent.KEYCODE_F5,
+            KeyEvent.KEYCODE_C -> {
+                if (isLongPress || repeatCount == 5) {
+                    resetPartial()
+                    "RST Partial"
+                } else if (repeatCount == 0) {
+                    snapOdo()
+                    "SNAP ODO"
+                } else {
+                    "SNAP ODO (held)"
+                }
+            }
+            KeyEvent.KEYCODE_R -> {
+                resetPartial()
+                "RST Partial"
+            }
+            KeyEvent.KEYCODE_M,
+            KeyEvent.KEYCODE_F6 -> {
+                toggleMap()
+                "Toggle Map"
+            }
+            KeyEvent.KEYCODE_SPACE,
+            KeyEvent.KEYCODE_F7 -> {
+                toggleAutoScroll()
+                "Toggle Auto-scroll"
+            }
+            else -> null
+        }
+
+        if (actionLabel != null) {
+            _state.value = _state.value.copy(lastHardwareKeyLabel = "$keyName → $actionLabel")
+            return true
+        }
+        if (keyCode != KeyEvent.KEYCODE_BACK &&
+            keyCode != KeyEvent.KEYCODE_HOME &&
+            keyCode != KeyEvent.KEYCODE_APP_SWITCH &&
+            keyCode != KeyEvent.KEYCODE_POWER
+        ) {
+            _state.value = _state.value.copy(lastHardwareKeyLabel = "$keyName (unmapped)")
+        }
+        return false
+    }
+
+    private fun pushSnapshot() {
+        val eng = engine ?: return
+        _state.value = _state.value.copy(snapshot = eng.snapshot())
+    }
+}

@@ -102,3 +102,22 @@ venv.bak/
 
 # mypy
 .mypy_cache/
+
+# macOS
+.DS_Store
+
+# roadbooker outputs
+out/
+cache/
+svg/
+roadbooker.egg-info/
+
+# Android / Gradle
+android/.gradle/
+android/local.properties
+android/**/build/
+*.jks
+*.keystore
+*.aab
+*.apk
+*signing*.env

@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="day">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>roadbooker — FIM Rally Side-by-Side Evaluator</title>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  >
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="sim-bar">
+    <div class="sim-bar-group">
+      <strong class="brand">ROADBOOKER <span class="badge">FIM</span></strong>
+      <label class="file-btn">
+        Upload GPX
+        <input id="gpx-upload" type="file" accept=".gpx">
+      </label>
+      <label class="toggle-chip" title="Fetch real OpenStreetMap roads, junctions, barriers, and maxspeed via Overpass">
+        <input id="opt-osm" type="checkbox" checked> Real OSM (Overpass)
+      </label>
+      <select id="ctrl-stage" class="hidden" aria-label="Stage selector"></select>
+      <button id="btn-reload" class="btn-sm">Reload</button>
+    </div>
+
+    <div class="sim-bar-group sim-bar-scrub">
+      <button id="btn-play" class="btn-primary">▶ Play</button>
+      <button id="btn-reset" class="btn-sm">↺ Reset</button>
+      <div class="scrub-wrap">
+        <input id="ctrl-scrub" type="range" min="0" max="1000" value="0" aria-label="Stage progress scrubber">
+        <span id="lbl-scrub" class="lbl-scrub">0,00 / 0,00 km</span>
+      </div>
+    </div>
+
+    <div class="sim-bar-group">
+      <label class="slider-chip">Speed <input id="ctrl-speed" type="range" min="10" max="140" value="55"> <span id="lbl-speed">55</span></label>
+      <select id="ctrl-scale" aria-label="Time scale">
+        <option value="1">1×</option>
+        <option value="2">2×</option>
+        <option value="5">5×</option>
+        <option value="10">10×</option>
+        <option value="25">25×</option>
+      </select>
+      <select id="ctrl-mode" aria-label="Simulation mode">
+        <option value="replay">GPX Replay</option>
+        <option value="steer">Free Steer</option>
+      </select>
+      <label class="slider-chip">Drift <input id="ctrl-drift" type="range" min="-5" max="5" step="0.5" value="0"> <span id="lbl-drift">0%</span></label>
+      <button id="btn-theme" class="btn-sm">Night</button>
+      <button id="btn-mute" class="btn-sm">🔊</button>
+    </div>
+  </header>
+
+  <div id="status-banner" class="status-banner hidden"></div>
+
+  <main class="side-by-side">
+    <!-- LEFT PANE: Compact Instruments + Rolling FIM Roadbook Notes -->
+    <section class="roadbook-pane">
+      <div class="instrument-strip">
+        <div class="mini-compass">
+          <svg id="compass-svg" class="compass-svg" viewBox="0 0 120 120" aria-label="CAP Compass">
+            <circle cx="60" cy="60" r="54" class="compass-bg"/>
+            <g id="compass-ring">
+              <circle cx="60" cy="60" r="50" class="compass-ring-stroke"/>
+              <text x="60" y="21" class="compass-cardinal compass-n">N</text>
+              <text x="103" y="64" class="compass-cardinal">E</text>
+              <text x="60" y="109" class="compass-cardinal">S</text>
+              <text x="17" y="64" class="compass-cardinal">W</text>
+              <line x1="60" y1="10" x2="60" y2="15" class="compass-tick"/>
+              <line x1="110" y1="60" x2="105" y2="60" class="compass-tick"/>
+              <line x1="60" y1="110" x2="60" y2="105" class="compass-tick"/>
+              <line x1="10" y1="60" x2="15" y2="60" class="compass-tick"/>
+            </g>
+            <polygon points="60,2 55,10 65,10" class="compass-lubber"/>
+            <g id="wp-arrow-group" class="hidden">
+              <polygon points="60,16 54,28 66,28" class="wp-arrow"/>
+            </g>
+          </svg>
+          <div class="cap-readout">
+            <span class="cap-label">CAP</span>
+            <span id="cap-value" class="cap-value">000</span>
+          </div>
+        </div>
+
+        <div class="mini-ico">
+          <div class="odo-block">
+            <span class="odo-label">ODO</span>
+            <span id="odo-value" class="odo-value">0,00</span>
+          </div>
+          <div class="partial-row">
+            <span class="ico-label">PARTIAL</span>
+            <span id="partial-value" class="partial-value">0,00</span>
+          </div>
+          <div class="ico-buttons">
+            <button id="btn-odo-minus" class="btn-ico">-0,01</button>
+            <button id="btn-odo-plus" class="btn-ico">+0,01</button>
+            <button id="btn-odo-snap" class="btn-ico btn-accent">SNAP</button>
+            <button id="btn-partial-reset" class="btn-ico">RST</button>
+          </div>
+        </div>
+
+        <div class="mini-metrics">
+          <div class="metric-top">
+            <div class="speed-box">
+              <span id="speed-value" class="speed-value">0</span>
+              <span class="ico-label">km/h</span>
+            </div>
+            <div id="dz-sign" class="dz-sign hidden">
+              <span id="dz-limit">30</span>
+            </div>
+          </div>
+          <div class="metric-grid">
+            <div><span>ALT</span> <strong id="ele-value">—</strong></div>
+            <div><span>TIME</span> <strong id="stage-time">00:00</strong></div>
+            <div class="penalty"><span>PEN</span> <strong id="penalty-time">+00:00</strong></div>
+          </div>
+          <div id="wp-repeater" class="wp-repeater hidden">
+            <span id="wp-rep-name">WP</span>
+            <span id="wp-rep-dist">0 m</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="rb-header">
+        <div class="rb-header-left">
+          <span id="rb-stage-name" class="rb-stage-name">STAGE 1</span>
+          <span id="rb-osm-badge" class="osm-badge gpx-only">GPX ONLY</span>
+        </div>
+        <div id="rb-stage-meta" class="rb-stage-meta">0,00 km</div>
+      </div>
+
+      <div id="rb-scroll" class="rb-scroll">
+        <div id="rb-rows" class="rb-rows"></div>
+      </div>
+
+      <div id="steer-pad" class="steer-pad hidden">
+        <button id="btn-steer-left" class="btn-steer">◀ L (A)</button>
+        <button id="btn-throttle-up" class="btn-steer">▲ +SPD (W)</button>
+        <button id="btn-throttle-down" class="btn-steer">▼ -SPD (S)</button>
+        <button id="btn-steer-right" class="btn-steer">R ▶ (D)</button>
+      </div>
+
+      <div class="rb-controls">
+        <button id="btn-tulip-prev" class="btn-rb">▲ PREV</button>
+        <button id="btn-auto-scroll" class="btn-rb active">AUTO-SCROLL: ON</button>
+        <button id="btn-tulip-next" class="btn-rb">▼ NEXT</button>
+      </div>
+    </section>
+
+    <!-- RIGHT PANE: Real Interactive Terrain / Satellite Map + Elevation Profile -->
+    <section class="map-pane">
+      <div class="map-toolbar">
+        <div class="layer-group" role="group" aria-label="Basemap layer">
+          <button id="layer-terrain" class="btn-layer active" data-layer="terrain">Terrain</button>
+          <button id="layer-satellite" class="btn-layer" data-layer="satellite">Satellite</button>
+          <button id="layer-osm" class="btn-layer" data-layer="osm">OSM Trails</button>
+        </div>
+
+        <div class="map-actions">
+          <label class="toggle-map">
+            <input id="opt-landmarks" type="checkbox" checked> Landmarks
+          </label>
+          <label class="toggle-map">
+            <input id="opt-follow" type="checkbox" checked> Follow Vehicle
+          </label>
+          <button id="btn-fit" class="btn-layer">Fit Track</button>
+        </div>
+
+        <div class="surface-legend">
+          <span class="leg-item"><i class="leg-line road"></i>Road</span>
+          <span class="leg-item"><i class="leg-line track"></i>Track</span>
+          <span class="leg-item"><i class="leg-line off-track"></i>Off-Track</span>
+          <span class="leg-item"><i class="leg-line dz"></i>DZ/FZ</span>
+        </div>
+      </div>
+
+      <div id="map" class="map-container">
+        <div id="map-offline-notice" class="map-offline-notice hidden">
+          Interactive map library (Leaflet) could not be loaded. Check internet access to view real terrain/satellite tiles.
+        </div>
+      </div>
+
+      <div class="elev-strip">
+        <div class="elev-header">
+          <span>ELEVATION PROFILE (Real GPX Altitude)</span>
+          <span id="elev-meta" class="elev-meta">—</span>
+        </div>
+        <canvas id="elev-chart" width="800" height="110"></canvas>
+      </div>
+    </section>
+  </main>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    crossorigin=""
+  ></script>
+  <script type="module" src="/dashboard.js"></script>
+</body>
+</html>

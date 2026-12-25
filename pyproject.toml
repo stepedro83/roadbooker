@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "roadbooker"
+version = "0.1.0"
+description = "Library to generate FIM rally roadbooks from OSM data and a GPX track"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "GPL-3.0-or-later" }
+dependencies = [
+    "gpxpy>=1.6",
+]
+
+[project.optional-dependencies]
+osm = ["osmapi"]
+dev = ["pytest", "ruff"]
+
+[project.scripts]
+roadbooker = "roadbooker.cli:main"
+roadbooker-sim = "roadbooker.sim:main"
+
+[tool.setuptools]
+packages = ["roadbooker"]
+
+[tool.setuptools.package-data]
+roadbooker = ["web/*.html", "web/*.css", "web/*.js"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]

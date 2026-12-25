@@ -1,0 +1,1230 @@
+package ch.pedretti.roadbooker.ui
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.OpenableColumns
+import android.view.KeyEvent
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
+import ch.pedretti.roadbooker.canvas.MapLayer
+import ch.pedretti.roadbooker.canvas.MapProjection
+import ch.pedretti.roadbooker.canvas.SlippyTileCache
+import ch.pedretti.roadbooker.canvas.TulipCanvasRenderer
+import ch.pedretti.roadbooker.core.DigitalTulip
+import ch.pedretti.roadbooker.core.DriveMode
+import ch.pedretti.roadbooker.core.ElementKind
+import ch.pedretti.roadbooker.core.RoadbookBundle
+import ch.pedretti.roadbooker.core.WaypointType
+import ch.pedretti.roadbooker.core.formatEuropeanKm
+import ch.pedretti.roadbooker.core.formatTimeMMSS
+import ch.pedretti.roadbooker.service.RallyLocationService
+import ch.pedretti.roadbooker.service.RallySessionManager
+import ch.pedretti.roadbooker.service.RallyUiState
+
+class MainActivity : ComponentActivity() {
+
+    private val locationPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            startLocationService()
+            RallySessionManager.setMode(DriveMode.LIVE_GPS)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+        RallySessionManager.init(this)
+        handleIncomingGpxIntent(intent)
+
+        setContent {
+            val ui by RallySessionManager.state.collectAsState()
+            LaunchedEffect(ui.keepScreenOn) {
+                if (ui.keepScreenOn) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
+            val scheme = if (ui.nightMode) darkColorScheme() else lightColorScheme()
+            val gpxPicker = rememberLauncherForActivityResult(
+                ActivityResultContracts.OpenDocument()
+            ) { uri: Uri? ->
+                uri?.let { importUri(it) }
+            }
+
+            MaterialTheme(colorScheme = scheme) {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    RoadbookCockpitApp(
+                        ui = ui,
+                        onImportGpx = { gpxPicker.launch(arrayOf("*/*")) },
+                        onToggleLiveGps = { enableLiveGps() },
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingGpxIntent(intent)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            if (RallySessionManager.handleHardwareKey(event.keyCode, event.repeatCount, event.isLongPress)) {
+                return true
+            }
+        } else if (event.action == KeyEvent.ACTION_UP) {
+            if (RallySessionManager.isHandledHardwareKey(event.keyCode)) {
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun handleIncomingGpxIntent(intent: Intent?) {
+        val uri = when (intent?.action) {
+            Intent.ACTION_VIEW ->
+                intent.data ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+            Intent.ACTION_SEND ->
+                IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                    ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+            else -> null
+        }
+        uri?.let { importUri(it) }
+    }
+
+    private fun importUri(uri: Uri) {
+        runCatching {
+            val name = queryDisplayName(uri)
+                ?: uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { null }
+                ?: "imported.gpx"
+            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: error("Could not open GPX file ($name)")
+            RallySessionManager.importGpx(name, bytes, useOsm = true)
+        }.onFailure { exc ->
+            RallySessionManager.reportError(exc.message ?: "Failed to read GPX file")
+        }
+    }
+
+    private fun queryDisplayName(uri: Uri): String? = runCatching {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }.getOrNull()
+
+    private fun enableLiveGps() {
+        val currentMode = RallySessionManager.state.value.snapshot?.mode
+        if (currentMode == DriveMode.LIVE_GPS) {
+            RallySessionManager.setMode(DriveMode.REPLAY)
+            stopService(Intent(this, RallyLocationService::class.java))
+            return
+        }
+        val fineOk = ContextCompat.checkSelfPermission(
+            this, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (fineOk) {
+            startLocationService()
+            RallySessionManager.setMode(DriveMode.LIVE_GPS)
+        } else {
+            val perms = buildList {
+                add(Manifest.permission.ACCESS_FINE_LOCATION)
+                add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            locationPermLauncher.launch(perms.toTypedArray())
+        }
+    }
+
+    private fun startLocationService() {
+        val intent = Intent(this, RallyLocationService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+        } else {
+            startService(intent)
+        }
+    }
+}
+
+private val TrackBlue = Color(0xFF0055CC)
+private val SpeedGreen = Color(0xFF2E7D32)
+private val DangerRed = Color(0xFFD40000)
+private val SpeedOrange = Color(0xFFF57C00)
+private val ShortGreenBg = Color(0xFFC8F5C8)
+private val ActiveGold = Color(0xFFFFB300)
+
+@Composable
+private fun RoadbookCockpitApp(
+    ui: RallyUiState,
+    onImportGpx: () -> Unit,
+    onToggleLiveGps: () -> Unit,
+) {
+    var showLibrary by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var mapExpanded by remember { mutableStateOf(false) }
+    val isLandscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
+    val bottomSideInsets = WindowInsets.navigationBars.union(
+        WindowInsets.displayCutout.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+    )
+    val bundle = ui.bundle
+    val snap = ui.snapshot
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Compact rally toolbar (extends dark background behind status bar + cutout)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF101620))
+                .windowInsetsPadding(
+                    WindowInsets.statusBars.union(
+                        WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                    )
+                )
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (isLandscape && snap != null) {
+                LandscapeHeaderTelemetry(snap)
+            } else {
+                Text(
+                    text = "ROADBOOKER",
+                    color = Color.White,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 13.sp,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            SmallTopButton("GPX", onClick = onImportGpx)
+            SmallTopButton("Lib") { showLibrary = true }
+            SmallTopButton(
+                label = if (snap?.mode == DriveMode.LIVE_GPS) "GPS" else "SIM",
+                active = snap?.mode == DriveMode.LIVE_GPS,
+                onClick = onToggleLiveGps,
+            )
+            SmallTopButton(
+                label = "Map",
+                active = ui.showMap,
+                onClick = { RallySessionManager.toggleMap() },
+            )
+            SmallTopButton(label = "⚙") { showSettings = true }
+        }
+
+        if (ui.loading) {
+            Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Text("Parsing GPX & enriching with Overpass OSM…", fontSize = 13.sp)
+                }
+            }
+        }
+        ui.error?.let { err ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFFB71C1C))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(err, color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = { RallySessionManager.clearError() }) {
+                    Text("Dismiss", color = Color.White)
+                }
+            }
+        }
+
+        if (bundle == null || snap == null) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(bottomSideInsets)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text("Self-Reliant FIM Rally Roadbook", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Import any .gpx track. Real OSM roads, multi-branch junctions, and landmarks are fetched automatically and cached offline.",
+                        fontSize = 14.sp,
+                        color = Color.Gray,
+                    )
+                    Button(onClick = onImportGpx) {
+                        Text("Import GPX Track")
+                    }
+                }
+            }
+        } else if (isLandscape) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .windowInsetsPadding(bottomSideInsets)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (ui.showMap) {
+                    Row(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        TrailMapView(
+                            bundle = bundle,
+                            snap = snap,
+                            nightMode = ui.nightMode,
+                            modifier = Modifier.weight(0.45f).fillMaxHeight(),
+                        )
+                        RoadbookScrollPane(
+                            bundle = bundle,
+                            activeTulipIdx = snap.activeTulipIdx,
+                            towerMode = true,
+                            modifier = Modifier.weight(0.55f).fillMaxHeight(),
+                        )
+                    }
+                } else {
+                    RoadbookScrollPane(
+                        bundle = bundle,
+                        activeTulipIdx = snap.activeTulipIdx,
+                        towerMode = true,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
+                }
+                LandscapeTowerControlBar(snap, ui.timeScale)
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .windowInsetsPadding(bottomSideInsets)
+                    .padding(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                CompactInstrumentStrip(ui, bundle, snap)
+                if (ui.showMap) {
+                    TrailMapView(
+                        bundle = bundle,
+                        snap = snap,
+                        nightMode = ui.nightMode,
+                        modifier = Modifier.fillMaxWidth().height(if (mapExpanded) 400.dp else 240.dp),
+                        isPortrait = true,
+                        expanded = mapExpanded,
+                        onToggleExpand = { mapExpanded = !mapExpanded },
+                    )
+                }
+                RoadbookScrollPane(bundle, snap.activeTulipIdx, Modifier.weight(1f))
+                HandlebarControlStrip(snap.autoScroll)
+            }
+        }
+    }
+
+    if (showLibrary) {
+        LibraryDialog(
+            ui = ui,
+            onDismiss = { showLibrary = false },
+            onImport = {
+                showLibrary = false
+                onImportGpx()
+            },
+        )
+    }
+    if (showSettings) {
+        SettingsDialog(
+            ui = ui,
+            onDismiss = { showSettings = false },
+        )
+    }
+}
+
+@Composable
+private fun SmallTopButton(label: String, active: Boolean = false, onClick: () -> Unit) {
+    val bg = if (active) SpeedGreen else Color(0xFF1F2A3A)
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(bg)
+            .border(1.dp, Color(0xFF3A4A60), RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 5.dp),
+    ) {
+        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun InstrumentPanel(
+    ui: RallyUiState,
+    bundle: RoadbookBundle,
+    snap: ch.pedretti.roadbooker.core.RallySnapshot,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        CompactInstrumentStrip(ui, bundle, snap)
+        if (ui.showMap) {
+            TrailMapView(bundle, snap, ui.nightMode, Modifier.fillMaxWidth().weight(1f))
+        }
+        if (snap.mode != DriveMode.LIVE_GPS) {
+            ReplayControlsBar(bundle, snap)
+        }
+    }
+}
+
+@Composable
+private fun CompactInstrumentStrip(
+    ui: RallyUiState,
+    bundle: RoadbookBundle,
+    snap: ch.pedretti.roadbooker.core.RallySnapshot,
+) {
+    val cardBg = if (ui.nightMode) Color(0xFF18202B) else Color(0xFFF5F7FA)
+    val fg = if (ui.nightMode) Color.White else Color(0xFF11161C)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(cardBg)
+            .border(1.dp, Color(0xFFCBD3DE), RoundedCornerShape(10.dp))
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // CAP readout
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(68.dp)) {
+                Text("CAP", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.Gray)
+                Text("%03d".format(snap.capDeg), fontSize = 26.sp, fontWeight = FontWeight.Black, color = fg)
+                snap.ele?.let { Text("${it.toInt()} m", fontSize = 10.sp, color = Color.Gray) }
+            }
+            // Blue ODO + Partial
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(TrackBlue)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Text("ODO", color = Color(0xCCFFFFFF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(formatEuropeanKm(snap.odoKm), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("PART", fontSize = 10.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
+                    Text(formatEuropeanKm(snap.partialKm), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = fg)
+                }
+            }
+            // Speed + DZ + Timer
+            Column(horizontalAlignment = Alignment.End) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("${snap.speedKph.toInt()}", fontSize = 22.sp, fontWeight = FontWeight.Black, color = fg)
+                    Text("km/h", fontSize = 10.sp, color = Color.Gray)
+                }
+                snap.activeSpeedZone?.let { dz ->
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(if (dz.overspeed) DangerRed else Color.White)
+                            .border(3.dp, if (dz.approaching) SpeedOrange else DangerRed, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(dz.limitKph.toString(), fontSize = 11.sp, fontWeight = FontWeight.Black, color = if (dz.overspeed) Color.White else Color.Black)
+                    }
+                }
+                Text(
+                    "${formatTimeMMSS(snap.elapsedSec)}  +${formatTimeMMSS(snap.penaltySec)}",
+                    fontSize = 10.sp,
+                    color = if (snap.penaltySec > 0) DangerRed else Color.Gray,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+
+        // Open WP repeater pill
+        snap.openWaypoint?.let { wp ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(SpeedGreen)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("${wp.name} OPEN", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("${wp.distM.toInt()} m · BRG ${wp.bearingDeg}°", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+        }
+
+        // Glove-friendly ICO buttons
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            IcoButton("-0,01", Modifier.weight(1f)) { RallySessionManager.adjustOdo(-0.01) }
+            IcoButton("+0,01", Modifier.weight(1f)) { RallySessionManager.adjustOdo(0.01) }
+            IcoButton("SNAP", Modifier.weight(1f), primary = true) { RallySessionManager.snapOdo() }
+            IcoButton("RST", Modifier.weight(1f)) { RallySessionManager.resetPartial() }
+        }
+
+        if (snap.mode != DriveMode.LIVE_GPS && !ui.showMap) {
+            ReplayControlsBar(bundle, snap)
+        }
+    }
+}
+
+@Composable
+private fun ReplayControlsBar(
+    bundle: RoadbookBundle,
+    snap: ch.pedretti.roadbooker.core.RallySnapshot,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Button(
+            onClick = { RallySessionManager.togglePlayPause() },
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (snap.running) SpeedOrange else SpeedGreen
+            ),
+            modifier = Modifier.height(34.dp),
+        ) {
+            Text(if (snap.running) "Pause" else "Play", fontSize = 12.sp)
+        }
+        OutlinedButton(onClick = { RallySessionManager.resetStage() }, modifier = Modifier.height(34.dp)) {
+            Text("Reset", fontSize = 11.sp)
+        }
+        Slider(
+            value = if (bundle.stage.distanceKm > 0) (snap.trueKm / bundle.stage.distanceKm).toFloat().coerceIn(0f, 1f) else 0f,
+            onValueChange = { RallySessionManager.seekKm(it.toDouble() * bundle.stage.distanceKm) },
+            modifier = Modifier.weight(1f),
+        )
+        SmallTopButton("1×", active = RallySessionManager.state.value.timeScale == 1.0) { RallySessionManager.setTimeScale(1.0) }
+        SmallTopButton("10×", active = RallySessionManager.state.value.timeScale == 10.0) { RallySessionManager.setTimeScale(10.0) }
+    }
+}
+
+@Composable
+private fun IcoButton(label: String, modifier: Modifier = Modifier, primary: Boolean = false, onClick: () -> Unit) {
+    val bg = if (primary) TrackBlue else Color(0xFFE3E8EF)
+    val fg = if (primary) Color.White else Color(0xFF11161C)
+    Box(
+        modifier = modifier
+            .height(36.dp)
+            .clip(RoundedCornerShape(7.dp))
+            .background(bg)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = fg, fontWeight = FontWeight.Black, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun TrailMapView(
+    bundle: RoadbookBundle,
+    snap: ch.pedretti.roadbooker.core.RallySnapshot,
+    nightMode: Boolean,
+    modifier: Modifier = Modifier,
+    isPortrait: Boolean = false,
+    expanded: Boolean = false,
+    onToggleExpand: () -> Unit = {},
+) {
+    val tileVersion by SlippyTileCache.tileVersion.collectAsState()
+    var zoom by remember { mutableDoubleStateOf(13.5) }
+    var centerLat by remember { mutableDoubleStateOf(snap.lat) }
+    var centerLon by remember { mutableDoubleStateOf(snap.lon) }
+    var followRider by remember { mutableStateOf(true) }
+    var layer by remember { mutableStateOf(MapLayer.TOPO) }
+    var mapSize by remember { mutableStateOf(IntSize.Zero) }
+
+    LaunchedEffect(snap.lat, snap.lon, followRider) {
+        if (followRider) {
+            centerLat = snap.lat
+            centerLon = snap.lon
+        }
+    }
+
+    val currentZoom by rememberUpdatedState(zoom)
+    val currentLat by rememberUpdatedState(centerLat)
+    val currentLon by rememberUpdatedState(centerLon)
+    val currentSize by rememberUpdatedState(mapSize)
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .onSizeChanged { mapSize = it }
+            .pointerInput(Unit) {
+                detectTransformGestures { centroid, pan, gestureZoom, _ ->
+                    val sz = currentSize
+                    if (sz.width <= 0 || sz.height <= 0) return@detectTransformGestures
+                    val oldZ = currentZoom
+                    val newZ = (oldZ + kotlin.math.log2(gestureZoom.toDouble())).coerceIn(4.0, 17.0)
+                    val halfW = sz.width / 2.0
+                    val halfH = sz.height / 2.0
+                    val cxOld = MapProjection.worldX(currentLon, oldZ)
+                    val cyOld = MapProjection.worldY(currentLat, oldZ)
+
+                    // Anchor gesture centroid while zooming, then apply pan delta
+                    val dx = centroid.x - halfW
+                    val dy = centroid.y - halfH
+                    val anchorLon = MapProjection.lonFromWorldX(cxOld + dx, oldZ)
+                    val anchorLat = MapProjection.latFromWorldY(cyOld + dy, oldZ)
+                    val newCx = MapProjection.worldX(anchorLon, newZ) - dx - pan.x
+                    val newCy = MapProjection.worldY(anchorLat, newZ) - dy - pan.y
+
+                    zoom = newZ
+                    centerLon = MapProjection.lonFromWorldX(newCx, newZ)
+                    centerLat = MapProjection.latFromWorldY(newCy, newZ)
+                    if (pan.x != 0f || pan.y != 0f) {
+                        followRider = false
+                    }
+                }
+            },
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            // Observe tileVersion to redraw immediately as tiles arrive from disk/network
+            val unusedVersion = tileVersion
+            drawIntoCanvas { canvas ->
+                if (unusedVersion >= 0L) {
+                    TulipCanvasRenderer.drawTrailMap(
+                        canvas = canvas.nativeCanvas,
+                        rect = android.graphics.RectF(0f, 0f, size.width, size.height),
+                        bundle = bundle,
+                        snapshot = snap,
+                        nightMode = nightMode,
+                        centerLat = centerLat,
+                        centerLon = centerLon,
+                        zoom = zoom,
+                        layer = layer,
+                    )
+                }
+            }
+        }
+
+        // Top-left: layer toggle + optional portrait expand/collapse
+        Row(
+            modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            MapOverlayButton(layer.label) { layer = layer.next() }
+            if (isPortrait) {
+                MapOverlayButton(if (expanded) "↙" else "↗") { onToggleExpand() }
+            }
+        }
+
+        // Top-right: zoom / follow / fit controls
+        Column(
+            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            MapOverlayButton("+") { zoom = (zoom + 1.0).coerceAtMost(17.0) }
+            MapOverlayButton("−") { zoom = (zoom - 1.0).coerceAtLeast(4.0) }
+            MapOverlayButton("◎", active = followRider) {
+                followRider = true
+                centerLat = snap.lat
+                centerLon = snap.lon
+            }
+            MapOverlayButton("Fit") {
+                followRider = false
+                val b = bundle.stage.bounds
+                centerLat = (b.minLat + b.maxLat) / 2.0
+                centerLon = (b.minLon + b.maxLon) / 2.0
+                if (mapSize.width > 0 && mapSize.height > 0) {
+                    zoom = MapProjection.fitZoomForBounds(b, mapSize.width.toFloat(), mapSize.height.toFloat())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MapOverlayButton(label: String, active: Boolean = false, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (active) TrackBlue else Color(0xCC101620))
+            .border(1.dp, Color(0x88FFFFFF), RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun LandscapeHeaderTelemetry(snap: ch.pedretti.roadbooker.core.RallySnapshot) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = "CAP %03d°".format(snap.capDeg),
+            color = Color.White,
+            fontWeight = FontWeight.Black,
+            fontSize = 13.sp,
+        )
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(4.dp))
+                .background(TrackBlue)
+                .padding(horizontal = 7.dp, vertical = 2.dp),
+        ) {
+            Text(
+                text = "ODO ${formatEuropeanKm(snap.odoKm)}",
+                color = Color.White,
+                fontWeight = FontWeight.Black,
+                fontSize = 13.sp,
+            )
+        }
+        Text(
+            text = "PART ${formatEuropeanKm(snap.partialKm)}",
+            color = Color(0xFFDDE3EB),
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+        )
+        Text(
+            text = "${snap.speedKph.toInt()} km/h",
+            color = Color(0xFFDDE3EB),
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+        )
+        snap.activeSpeedZone?.let { dz ->
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (dz.overspeed) DangerRed else SpeedOrange)
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = "DZ ${dz.limitKph}",
+                    color = Color.White,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 11.sp,
+                )
+            }
+        }
+        snap.openWaypoint?.let { wp ->
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(SpeedGreen)
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = "${wp.name} ${wp.distM.toInt()}m",
+                    color = Color.White,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 11.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LandscapeTowerControlBar(
+    snap: ch.pedretti.roadbooker.core.RallySnapshot,
+    timeScale: Double,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().height(34.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TowerBarButton("▲", Modifier.weight(0.8f)) { RallySessionManager.scrollTulip(-1) }
+        TowerBarButton(
+            if (snap.autoScroll) "AUTO" else "MAN",
+            Modifier.weight(0.95f),
+            active = snap.autoScroll,
+        ) { RallySessionManager.toggleAutoScroll() }
+        TowerBarButton("▼", Modifier.weight(0.8f)) { RallySessionManager.scrollTulip(1) }
+        TowerBarButton("-0,01", Modifier.weight(0.9f)) { RallySessionManager.adjustOdo(-0.01) }
+        TowerBarButton("+0,01", Modifier.weight(0.9f)) { RallySessionManager.adjustOdo(0.01) }
+        TowerBarButton("SNAP", Modifier.weight(0.9f), active = true) { RallySessionManager.snapOdo() }
+        TowerBarButton("RST", Modifier.weight(0.8f)) { RallySessionManager.resetPartial() }
+        if (snap.mode != DriveMode.LIVE_GPS) {
+            TowerBarButton(
+                if (snap.running) "❚❚" else "▶",
+                Modifier.weight(0.75f),
+                activeColor = if (snap.running) SpeedOrange else SpeedGreen,
+            ) { RallySessionManager.togglePlayPause() }
+            TowerBarButton(
+                if (timeScale >= 5.0) "10×" else "1×",
+                Modifier.weight(0.75f),
+            ) { RallySessionManager.setTimeScale(if (timeScale >= 5.0) 1.0 else 10.0) }
+        }
+    }
+}
+
+@Composable
+private fun TowerBarButton(
+    label: String,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+    activeColor: Color? = null,
+    onClick: () -> Unit,
+) {
+    val bg = activeColor ?: if (active) TrackBlue else Color(0xFFE3E8EF)
+    val fg = if (active || activeColor != null) Color.White else Color(0xFF11161C)
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(6.dp))
+            .background(bg)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = fg, fontWeight = FontWeight.Black, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun RoadbookScrollPane(
+    bundle: RoadbookBundle,
+    activeTulipIdx: Int,
+    modifier: Modifier = Modifier,
+    towerMode: Boolean = false,
+) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(activeTulipIdx) {
+        if (activeTulipIdx in bundle.tulips.indices) {
+            listState.animateScrollToItem((activeTulipIdx - 1).coerceAtLeast(0))
+        }
+    }
+
+    Column(modifier = modifier) {
+        if (!towerMode) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFFE8EDF3))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "${bundle.stage.name} · ${bundle.stage.distanceDisplay} km · ${bundle.tulips.size} tulips",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    color = Color(0xFF11161C),
+                )
+                Text(
+                    if (bundle.stage.osmAvailable) "OSM LIVE" else "GPX ONLY",
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (bundle.stage.osmAvailable) SpeedGreen else Color.Gray)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+        }
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize().background(Color(0xFFDDE3EB)),
+            verticalArrangement = Arrangement.spacedBy(if (towerMode) 4.dp else 3.dp),
+        ) {
+            itemsIndexed(bundle.tulips, key = { _, t -> t.index }) { _, tulip ->
+                TulipRowCard(
+                    tulip = tulip,
+                    isActive = tulip.index == activeTulipIdx,
+                    towerMode = towerMode,
+                    onClick = { RallySessionManager.seekKm(tulip.cumKm) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TulipRowCard(
+    tulip: DigitalTulip,
+    isActive: Boolean,
+    towerMode: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val frameColor = when {
+        tulip.danger == 3 -> DangerRed
+        tulip.kind == ElementKind.SPEED_ZONE || tulip.speedLimitKph != null -> SpeedOrange
+        isActive -> ActiveGold
+        else -> Color(0xFF11161C)
+    }
+    val frameWidth = if (isActive || tulip.danger == 3 || tulip.kind == ElementKind.SPEED_ZONE) 3.dp else 1.5.dp
+    val rowBg = if (isActive) Color(0xFFFFF8D0) else Color.White
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(if (towerMode) 148.dp else 104.dp)
+            .background(rowBg)
+            .border(frameWidth, frameColor)
+            .clickable(onClick = onClick),
+    ) {
+        // Distance box
+        Column(
+            modifier = Modifier
+                .weight(0.27f)
+                .fillMaxHeight()
+                .background(if (tulip.shortPrevHighlight) ShortGreenBg else Color.Transparent)
+                .border(0.75.dp, Color(0xFF222222)),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(if (towerMode) 5.dp else 3.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    tulip.marginal.toString(),
+                    color = Color.White,
+                    fontSize = if (towerMode) 13.sp else 11.sp,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(Color.Black)
+                        .padding(horizontal = if (towerMode) 7.dp else 5.dp, vertical = 1.dp),
+                )
+                tulip.waypoint?.let { wp ->
+                    val bg = when (wp.wpType) {
+                        WaypointType.WPS -> DangerRed
+                        WaypointType.WPC -> Color(0xFFFFF176)
+                        WaypointType.WPE -> TrackBlue
+                        else -> Color(0xFF00BCD4)
+                    }
+                    Box(
+                        modifier = Modifier.size(if (towerMode) 24.dp else 20.dp).clip(CircleShape).background(bg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            wp.wpType.code,
+                            fontSize = if (towerMode) 11.sp else 10.sp,
+                            fontWeight = FontWeight.Black,
+                            color = if (wp.wpType == WaypointType.WPS || wp.wpType == WaypointType.WPE) Color.White else Color.Black,
+                        )
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier.fillMaxWidth().background(TrackBlue).padding(vertical = if (towerMode) 4.dp else 2.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    tulip.cumKmDisplay,
+                    color = Color.White,
+                    fontSize = if (towerMode) 24.sp else 18.sp,
+                    fontWeight = FontWeight.Black,
+                )
+            }
+            Box(modifier = Modifier.fillMaxWidth().padding(bottom = if (towerMode) 6.dp else 4.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    tulip.relKmDisplay,
+                    color = Color.Black,
+                    fontSize = if (towerMode) 26.sp else 20.sp,
+                    fontWeight = FontWeight.Black,
+                )
+                if (tulip.shortNextArrow) {
+                    Text(
+                        "↓",
+                        color = SpeedGreen,
+                        fontSize = if (towerMode) 22.sp else 18.sp,
+                        fontWeight = FontWeight.Black,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 5.dp),
+                    )
+                }
+            }
+        }
+
+        // Native Canvas tulip diagram
+        Canvas(
+            modifier = Modifier
+                .weight(0.35f)
+                .fillMaxHeight()
+                .background(Color.White)
+                .border(0.75.dp, Color(0xFF222222)),
+        ) {
+            drawIntoCanvas { canvas ->
+                TulipCanvasRenderer.drawTulipDiagram(
+                    canvas = canvas.nativeCanvas,
+                    rect = android.graphics.RectF(0f, 0f, size.width, size.height),
+                    tulip = tulip,
+                )
+            }
+        }
+
+        // Description box
+        Column(
+            modifier = Modifier
+                .weight(0.38f)
+                .fillMaxHeight()
+                .padding(horizontal = if (towerMode) 10.dp else 7.dp, vertical = if (towerMode) 7.dp else 5.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column {
+                tulip.bearingDeg?.let {
+                    Text(
+                        it.toString(),
+                        fontSize = if (towerMode) 26.sp else 21.sp,
+                        fontWeight = FontWeight.Black,
+                        color = Color.Black,
+                    )
+                }
+                for (note in tulip.annotations.take(if (towerMode) 4 else 3)) {
+                    Text(
+                        note,
+                        fontSize = if (towerMode) 14.sp else 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (note.startsWith("DZ")) DangerRed else Color.Black,
+                    )
+                }
+            }
+            val audit = buildList {
+                tulip.osmName?.let { add(it) }
+                tulip.osmHighway?.let { add(it) }
+                tulip.ele?.let { add("${it.toInt()}m") }
+            }.joinToString(" · ")
+            if (audit.isNotEmpty()) {
+                Text(
+                    audit,
+                    fontSize = if (towerMode) 11.sp else 9.sp,
+                    color = Color(0xFF455A64),
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HandlebarControlStrip(autoScroll: Boolean) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        IcoButton("▲ PREV", Modifier.weight(1f)) { RallySessionManager.scrollTulip(-1) }
+        IcoButton(
+            if (autoScroll) "AUTO: ON" else "AUTO: OFF",
+            Modifier.weight(1.3f),
+            primary = autoScroll,
+        ) { RallySessionManager.toggleAutoScroll() }
+        IcoButton("▼ NEXT", Modifier.weight(1f)) { RallySessionManager.scrollTulip(1) }
+    }
+}
+
+@Composable
+private fun LibraryDialog(
+    ui: RallyUiState,
+    onDismiss: () -> Unit,
+    onImport: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Roadbook Library & Stages") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val activeId = ui.activeId
+                val stages = ui.bundle?.availableStages.orEmpty()
+                if (activeId != null && stages.size > 1) {
+                    Text("Stages", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    stages.take(10).chunked(2).forEach { pair ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            pair.forEach { s ->
+                                OutlinedButton(
+                                    onClick = {
+                                        RallySessionManager.selectRoadbook(activeId, s.index)
+                                        onDismiss()
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text("S${s.index} (${formatEuropeanKm(s.distanceKm)}km)", fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (activeId != null && ui.bundle?.stage?.osmAvailable == false) {
+                    Button(onClick = {
+                        RallySessionManager.selectRoadbook(activeId, ui.bundle.stage.index, forceRefreshOsm = true)
+                        onDismiss()
+                    }) {
+                        Text("Enrich Current Stage with OSM")
+                    }
+                }
+                if (ui.library.isNotEmpty()) {
+                    Text("Imported GPX Files", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    for (item in ui.library) {
+                        TextButton(onClick = {
+                            RallySessionManager.selectRoadbook(item.id, 1)
+                            onDismiss()
+                        }) {
+                            Text("${item.displayName} (${item.stageCount} stages · ${if (item.osmEnriched) "OSM" else "GPX"})")
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onImport) { Text("Import GPX") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        },
+    )
+}
+
+@Composable
+private fun SettingsDialog(
+    ui: RallyUiState,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Settings & Controls") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Keep screen always on", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("Prevent sleep during rally riding", fontSize = 11.sp, color = Color.Gray)
+                    }
+                    Switch(
+                        checked = ui.keepScreenOn,
+                        onCheckedChange = { RallySessionManager.setKeepScreenOn(it) },
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Night mode", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("Dark cockpit & dimmed map tiles", fontSize = 11.sp, color = Color.Gray)
+                    }
+                    Switch(
+                        checked = ui.nightMode,
+                        onCheckedChange = { RallySessionManager.toggleNightMode() },
+                    )
+                }
+                Text("Bluetooth Handlebar Controls", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text(
+                    "• Roll UP / DOWN: Vol+/-, D-Pad ↑/↓, F1/F2, W/S, PgUp/PgDn, Btn Y/A\n" +
+                        "• ODO −/+: D-Pad ←/→, Prev/Next Track, F3/F4, A/D, −/+ (hold for ±0,10)\n" +
+                        "• SNAP / RST: Enter, D-Pad Center, Play/Pause, F5, C (long-press = RST), R\n" +
+                        "• Map: M / F6 · Auto-scroll: Space / F7",
+                    fontSize = 11.sp,
+                    color = Color.Gray,
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0x18000000))
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = "Last key: ${ui.lastHardwareKeyLabel ?: "Press any handlebar button to test…"}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) { Text("Done") }
+        },
+    )
+}
