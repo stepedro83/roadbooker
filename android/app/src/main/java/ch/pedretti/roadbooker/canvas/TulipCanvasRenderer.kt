@@ -28,16 +28,16 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 object TulipCanvasRenderer {
-    private val TRACK_BLUE = Color.rgb(0, 85, 204)
-    private val SHORT_GREEN_BG = Color.rgb(200, 245, 200)
-    private val SPEED_GREEN = Color.rgb(46, 125, 50)
+    private val TRACK_BLUE = Color.rgb(0, 62, 179)
+    private val SHORT_GREEN_BG = Color.rgb(185, 246, 202)
+    private val SPEED_GREEN = Color.rgb(27, 127, 42)
     private val DANGER_RED = Color.rgb(212, 0, 0)
-    private val SPEED_ORANGE = Color.rgb(245, 124, 0)
-    private val WATER_BLUE = Color.rgb(100, 181, 246)
+    private val SPEED_ORANGE = Color.rgb(230, 81, 0)
+    private val WATER_BLUE = Color.rgb(33, 150, 243)
     private val CP_PINK = Color.rgb(233, 30, 99)
-    private val ACTIVE_GOLD = Color.rgb(255, 179, 0)
-    private val OFF_TRACK_PURPLE = Color.rgb(123, 31, 162)
-    private val BROWN = Color.rgb(93, 64, 55)
+    private val ACTIVE_YELLOW = Color.rgb(255, 240, 90)
+    private val OFF_TRACK_PURPLE = Color.rgb(106, 27, 154)
+    private val BROWN = Color.rgb(78, 52, 46)
 
     private fun wpBadgeColors(type: WaypointType): Pair<Int, Int> = when (type) {
         WaypointType.WPV, WaypointType.WPM -> Color.rgb(0, 188, 212) to Color.BLACK
@@ -78,31 +78,31 @@ object TulipCanvasRenderer {
         val dash = DashPathEffect(floatArrayOf(size * 0.18f, size * 0.12f), 0f)
 
         if (tulip.tulipBranches.isNotEmpty()) {
-            // Incoming stem + dot
+            // Incoming stem + dot (bold high-sunlight strokes)
             strokePaint.color = TRACK_BLUE
-            strokePaint.strokeWidth = max(3f, size * 0.11f)
+            strokePaint.strokeWidth = max(3.8f, size * 0.135f)
             strokePaint.pathEffect = if (tulip.surfaceKind == TrackSurfaceKind.OFF_TRACK) dash else null
             canvas.drawLine(cx, symCy + h, cx, symCy, strokePaint)
             fillPaint.color = TRACK_BLUE
-            canvas.drawCircle(cx, symCy + h, max(3.5f, size * 0.08f), fillPaint)
+            canvas.drawCircle(cx, symCy + h, max(4.2f, size * 0.095f), fillPaint)
 
             val rayLen = h * 0.92f
-            // Untaken branches
+            // Untaken branches (pure black for sunlight contrast)
             for (b in tulip.tulipBranches) {
                 if (b.isTaken) continue
                 val rad = Math.toRadians(b.angleDeg)
                 val tx = cx + (sin(rad) * rayLen).toFloat()
                 val ty = symCy - (cos(rad) * rayLen).toFloat()
-                strokePaint.color = Color.rgb(40, 40, 40)
+                strokePaint.color = Color.BLACK
                 strokePaint.strokeWidth = if (b.surfaceKind == TrackSurfaceKind.ROAD) {
-                    max(2.5f, size * 0.08f)
+                    max(3.2f, size * 0.10f)
                 } else {
-                    max(1.8f, size * 0.06f)
+                    max(2.3f, size * 0.075f)
                 }
                 strokePaint.pathEffect = if (b.surfaceKind == TrackSurfaceKind.OFF_TRACK) dash else null
                 canvas.drawLine(cx, symCy, tx, ty, strokePaint)
             }
-            // Taken branches on top with arrowhead
+            // Taken branches on top with bold arrowhead
             for (b in tulip.tulipBranches) {
                 if (!b.isTaken) continue
                 val rad = Math.toRadians(b.angleDeg)
@@ -111,15 +111,15 @@ object TulipCanvasRenderer {
                 val tx = cx + ux * rayLen
                 val ty = symCy + uy * rayLen
                 strokePaint.color = TRACK_BLUE
-                strokePaint.strokeWidth = max(3.4f, size * 0.12f)
+                strokePaint.strokeWidth = max(4.2f, size * 0.145f)
                 strokePaint.pathEffect = if (b.surfaceKind == TrackSurfaceKind.OFF_TRACK) dash else null
                 canvas.drawLine(cx, symCy, tx, ty, strokePaint)
 
-                drawArrowHead(canvas, tx, ty, ux, uy, max(7f, h * 0.36f), fillPaint, TRACK_BLUE)
+                drawArrowHead(canvas, tx, ty, ux, uy, max(8.5f, h * 0.40f), fillPaint, TRACK_BLUE)
             }
         } else {
             strokePaint.color = TRACK_BLUE
-            strokePaint.strokeWidth = max(3f, size * 0.12f)
+            strokePaint.strokeWidth = max(3.8f, size * 0.145f)
             strokePaint.pathEffect = if (tulip.surfaceKind == TrackSurfaceKind.OFF_TRACK) dash else null
             drawSimpleSymbol(canvas, cx, symCy, h, tulip.symbolKey, strokePaint, fillPaint)
         }
@@ -552,7 +552,7 @@ object TulipCanvasRenderer {
         bundle.tulips.getOrNull(snapshot.activeTulipIdx)?.let { t ->
             val tx = px(t.lon)
             val ty = py(t.lat)
-            lmPaint.color = ACTIVE_GOLD
+            lmPaint.color = ACTIVE_YELLOW
             canvas.drawCircle(tx, ty, 9f, lmPaint)
             lmRing.strokeWidth = 2.5f
             lmRing.color = Color.BLACK
@@ -610,10 +610,10 @@ object TulipCanvasRenderer {
         showMap: Boolean,
         nightMode: Boolean,
     ) {
-        val bg = if (nightMode) Color.rgb(12, 16, 22) else Color.rgb(238, 241, 245)
-        val card = if (nightMode) Color.rgb(22, 28, 38) else Color.WHITE
-        val text = if (nightMode) Color.rgb(240, 244, 248) else Color.rgb(17, 22, 28)
-        val muted = if (nightMode) Color.rgb(152, 164, 179) else Color.rgb(90, 101, 115)
+        val bg = if (nightMode) Color.rgb(10, 14, 20) else Color.WHITE
+        val card = if (nightMode) Color.rgb(18, 24, 34) else Color.WHITE
+        val text = if (nightMode) Color.WHITE else Color.BLACK
+        val muted = if (nightMode) Color.rgb(203, 213, 225) else Color.BLACK
 
         canvas.drawColor(bg)
 
@@ -626,51 +626,57 @@ object TulipCanvasRenderer {
             return
         }
 
-        val pad = 12f
+        val pad = 8f
         val leftW = width * 0.36f
         val leftRect = RectF(pad, pad, leftW - pad / 2f, height - pad)
         val rightRect = RectF(leftW + pad / 2f, pad, width - pad, height - pad)
 
-        // LEFT: Instruments OR Trail Map
+        // LEFT: High-sunlight Instruments OR Trail Map
         if (showMap) {
             drawTrailMap(canvas, leftRect, bundle, snapshot, nightMode)
         } else {
             val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = card }
-            canvas.drawRoundRect(leftRect, 14f, 14f, cardPaint)
+            canvas.drawRoundRect(leftRect, 12f, 12f, cardPaint)
+            val cardBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 3f
+                color = if (nightMode) Color.rgb(74, 91, 115) else Color.BLACK
+            }
+            canvas.drawRoundRect(leftRect, 12f, 12f, cardBorder)
 
-            // CAP readout
-            val capY = leftRect.top + leftRect.height() * 0.24f
+            // Enlarged CAP readout
+            val capY = leftRect.top + leftRect.height() * 0.27f
             tp.color = muted
             tp.textAlign = Paint.Align.CENTER
-            tp.textSize = leftRect.height() * 0.05f
-            canvas.drawText("CAP", leftRect.centerX(), leftRect.top + leftRect.height() * 0.10f, tp)
+            tp.textSize = leftRect.height() * 0.055f
+            canvas.drawText("CAP", leftRect.centerX(), leftRect.top + leftRect.height() * 0.09f, tp)
             tp.color = text
-            tp.textSize = leftRect.height() * 0.16f
+            tp.textSize = leftRect.height() * 0.23f
             canvas.drawText("%03d".format(snapshot.capDeg), leftRect.centerX(), capY, tp)
 
-            // Blue ODO band
-            val odoTop = leftRect.top + leftRect.height() * 0.34f
-            val odoBottom = odoTop + leftRect.height() * 0.22f
-            val odoRect = RectF(leftRect.left + 12f, odoTop, leftRect.right - 12f, odoBottom)
+            // Enlarged saturated-blue ODO band
+            val odoTop = leftRect.top + leftRect.height() * 0.33f
+            val odoBottom = odoTop + leftRect.height() * 0.28f
+            val odoRect = RectF(leftRect.left + 10f, odoTop, leftRect.right - 10f, odoBottom)
             cardPaint.color = TRACK_BLUE
-            canvas.drawRoundRect(odoRect, 12f, 12f, cardPaint)
+            canvas.drawRoundRect(odoRect, 10f, 10f, cardPaint)
             tp.color = Color.WHITE
-            tp.textSize = odoRect.height() * 0.62f
+            tp.textSize = odoRect.height() * 0.76f
             canvas.drawText(formatEuropeanKm(snapshot.odoKm), odoRect.centerX(), odoRect.centerY() + tp.textSize * 0.34f, tp)
 
-            // Partial
+            // Enlarged Partial
             tp.color = text
-            tp.textSize = leftRect.height() * 0.09f
+            tp.textSize = leftRect.height() * 0.115f
             canvas.drawText(
                 "PART ${formatEuropeanKm(snapshot.partialKm)}",
                 leftRect.centerX(),
-                odoBottom + leftRect.height() * 0.12f,
+                odoBottom + leftRect.height() * 0.135f,
                 tp,
             )
 
-            // Speed + DZ + Timer
-            val botY = odoBottom + leftRect.height() * 0.25f
-            tp.textSize = leftRect.height() * 0.08f
+            // Enlarged Speed + Timer
+            val botY = odoBottom + leftRect.height() * 0.255f
+            tp.textSize = leftRect.height() * 0.09f
             tp.color = text
             canvas.drawText(
                 "${snapshot.speedKph.toInt()} km/h  ·  ${formatTimeMMSS(snapshot.elapsedSec)}",
@@ -681,35 +687,35 @@ object TulipCanvasRenderer {
 
             val dz = snapshot.activeSpeedZone
             if (dz != null) {
-                val signR = leftRect.height() * 0.075f
-                val signX = leftRect.right - signR - 18f
-                val signY = leftRect.top + signR + 14f
+                val signR = leftRect.height() * 0.08f
+                val signX = leftRect.right - signR - 14f
+                val signY = leftRect.top + signR + 12f
                 val sp = Paint(Paint.ANTI_ALIAS_FLAG)
                 sp.color = if (dz.overspeed) DANGER_RED else Color.WHITE
                 canvas.drawCircle(signX, signY, signR, sp)
                 sp.style = Paint.Style.STROKE
-                sp.strokeWidth = 6f
+                sp.strokeWidth = 7f
                 sp.color = if (dz.approaching) SPEED_ORANGE else DANGER_RED
                 canvas.drawCircle(signX, signY, signR, sp)
                 tp.color = if (dz.overspeed) Color.WHITE else Color.BLACK
-                tp.textSize = signR * 0.85f
+                tp.textSize = signR * 0.90f
                 canvas.drawText(dz.limitKph.toString(), signX, signY + tp.textSize * 0.34f, tp)
             }
 
             snapshot.openWaypoint?.let { wp ->
-                val pillTop = leftRect.bottom - leftRect.height() * 0.14f
-                val pill = RectF(leftRect.left + 12f, pillTop, leftRect.right - 12f, leftRect.bottom - 10f)
+                val pillTop = leftRect.bottom - leftRect.height() * 0.13f
+                val pill = RectF(leftRect.left + 10f, pillTop, leftRect.right - 10f, leftRect.bottom - 10f)
                 cardPaint.color = SPEED_GREEN
                 canvas.drawRoundRect(pill, 10f, 10f, cardPaint)
                 tp.color = Color.WHITE
-                tp.textSize = pill.height() * 0.50f
+                tp.textSize = pill.height() * 0.54f
                 canvas.drawText("${wp.name} · ${wp.distM.toInt()}m", pill.centerX(), pill.centerY() + tp.textSize * 0.34f, tp)
             }
         }
 
-        // RIGHT: Rolling FIM Roadbook (active tulip + next 2)
+        // RIGHT: Rolling FIM Roadbook (active tulip + next 2, crisp single borders)
         val visibleCount = 3
-        val rowGap = 6f
+        val rowGap = 4f
         val rowH = (rightRect.height() - rowGap * (visibleCount - 1)) / visibleCount
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -720,7 +726,7 @@ object TulipCanvasRenderer {
             val top = rightRect.top + slot * (rowH + rowGap)
             val rowRect = RectF(rightRect.left, top, rightRect.right, top + rowH)
 
-            fillPaint.color = if (slot == 0) Color.rgb(255, 248, 208) else Color.WHITE
+            fillPaint.color = if (slot == 0) ACTIVE_YELLOW else Color.WHITE
             canvas.drawRect(rowRect, fillPaint)
 
             val distW = rowRect.width() * 0.27f
@@ -729,17 +735,23 @@ object TulipCanvasRenderer {
             val diagRect = RectF(distRect.right, rowRect.top, distRect.right + diagW, rowRect.bottom)
             val descRect = RectF(diagRect.right, rowRect.top, rowRect.right, rowRect.bottom)
 
-            if (tulip.shortPrevHighlight) {
+            if (tulip.shortPrevHighlight && slot != 0) {
                 fillPaint.color = SHORT_GREEN_BG
                 canvas.drawRect(distRect, fillPaint)
             }
+            // White diagram background for instant tulip readability
+            if (slot == 0) {
+                fillPaint.color = Color.rgb(255, 251, 224)
+                canvas.drawRect(diagRect, fillPaint)
+            }
+
             // Marginal badge
             fillPaint.color = Color.BLACK
             val mb = RectF(distRect.left + 6f, distRect.top + 6f, distRect.left + 44f, distRect.top + 30f)
             canvas.drawRoundRect(mb, 5f, 5f, fillPaint)
             tp.color = Color.WHITE
             tp.textAlign = Paint.Align.CENTER
-            tp.textSize = 16f
+            tp.textSize = 17f
             canvas.drawText(tulip.marginal.toString(), mb.centerX(), mb.centerY() + 6f, tp)
 
             // WP circle badge
@@ -755,21 +767,21 @@ object TulipCanvasRenderer {
             }
 
             // Blue total km band
-            val bandTop = distRect.top + distRect.height() * 0.30f
-            val bandRect = RectF(distRect.left, bandTop, distRect.right, bandTop + distRect.height() * 0.29f)
+            val bandTop = distRect.top + distRect.height() * 0.28f
+            val bandRect = RectF(distRect.left, bandTop, distRect.right, bandTop + distRect.height() * 0.31f)
             fillPaint.color = TRACK_BLUE
             canvas.drawRect(bandRect, fillPaint)
             tp.color = Color.WHITE
-            tp.textSize = bandRect.height() * 0.65f
-            canvas.drawText(tulip.cumKmDisplay, bandRect.centerX(), bandRect.centerY() + tp.textSize * 0.35f, tp)
+            tp.textSize = bandRect.height() * 0.72f
+            canvas.drawText(tulip.cumKmDisplay, bandRect.centerX(), bandRect.centerY() + tp.textSize * 0.34f, tp)
 
             // Partial km
             tp.color = Color.BLACK
-            tp.textSize = distRect.height() * 0.24f
-            canvas.drawText(tulip.relKmDisplay, distRect.centerX(), distRect.bottom - distRect.height() * 0.14f, tp)
+            tp.textSize = distRect.height() * 0.27f
+            canvas.drawText(tulip.relKmDisplay, distRect.centerX(), distRect.bottom - distRect.height() * 0.13f, tp)
             if (tulip.shortNextArrow) {
                 tp.color = SPEED_GREEN
-                tp.textSize = distRect.height() * 0.22f
+                tp.textSize = distRect.height() * 0.24f
                 canvas.drawText("↓", distRect.right - 16f, distRect.bottom - 10f, tp)
             }
 
@@ -781,27 +793,26 @@ object TulipCanvasRenderer {
             var yCursor = descRect.top + rowH * 0.28f
             if (tulip.bearingDeg != null) {
                 tp.color = Color.BLACK
-                tp.textSize = rowH * 0.25f
-                canvas.drawText(tulip.bearingDeg.toString(), descRect.left + 12f, yCursor, tp)
+                tp.textSize = rowH * 0.28f
+                canvas.drawText("${tulip.bearingDeg}°", descRect.left + 12f, yCursor, tp)
                 yCursor += rowH * 0.21f
             }
-            tp.textSize = rowH * 0.145f
+            tp.textSize = rowH * 0.16f
             for (note in tulip.annotations.take(3)) {
                 tp.color = if (note.startsWith("DZ")) DANGER_RED else Color.BLACK
-                canvas.drawText(note, descRect.left + 12f, yCursor, tp)
-                yCursor += rowH * 0.17f
+                canvas.drawText(note.replace("_", " "), descRect.left + 12f, yCursor, tp)
+                yCursor += rowH * 0.18f
             }
 
-            // Column dividers & row frame
-            borderPaint.color = Color.rgb(30, 30, 30)
-            borderPaint.strokeWidth = 2f
+            // Single column dividers & single outer row frame (no overlapping double borders)
+            borderPaint.color = Color.BLACK
+            borderPaint.strokeWidth = 2.5f
             canvas.drawLine(distRect.right, rowRect.top, distRect.right, rowRect.bottom, borderPaint)
             canvas.drawLine(diagRect.right, rowRect.top, diagRect.right, rowRect.bottom, borderPaint)
 
             borderPaint.color = when {
                 tulip.danger == 3 -> DANGER_RED
                 tulip.kind == ElementKind.SPEED_ZONE || tulip.speedLimitKph != null -> SPEED_ORANGE
-                slot == 0 -> ACTIVE_GOLD
                 else -> Color.BLACK
             }
             borderPaint.strokeWidth = if (slot == 0 || tulip.danger == 3 || tulip.kind == ElementKind.SPEED_ZONE) 6f else 2f

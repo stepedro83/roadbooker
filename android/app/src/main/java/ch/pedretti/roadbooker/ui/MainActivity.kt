@@ -22,6 +22,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -227,12 +228,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val TrackBlue = Color(0xFF0055CC)
-private val SpeedGreen = Color(0xFF2E7D32)
+private val TrackBlue = Color(0xFF003EB3)
+private val SpeedGreen = Color(0xFF1B7F2A)
 private val DangerRed = Color(0xFFD40000)
-private val SpeedOrange = Color(0xFFF57C00)
-private val ShortGreenBg = Color(0xFFC8F5C8)
-private val ActiveGold = Color(0xFFFFB300)
+private val SpeedOrange = Color(0xFFE65100)
+private val ShortGreenBg = Color(0xFFB9F6CA)
+private val ActiveYellow = Color(0xFFFFF05A)
 
 @Composable
 private fun RoadbookCockpitApp(
@@ -455,15 +456,17 @@ private fun CompactInstrumentStrip(
     bundle: RoadbookBundle,
     snap: ch.pedretti.roadbooker.core.RallySnapshot,
 ) {
-    val cardBg = if (ui.nightMode) Color(0xFF18202B) else Color(0xFFF5F7FA)
-    val fg = if (ui.nightMode) Color.White else Color(0xFF11161C)
+    val cardBg = if (ui.nightMode) Color(0xFF0B0F15) else Color.White
+    val cardBorder = if (ui.nightMode) Color(0xFF4A5B73) else Color.Black
+    val fg = if (ui.nightMode) Color.White else Color.Black
+    val subFg = if (ui.nightMode) Color(0xFFCBD5E1) else Color(0xFF111111)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(cardBg)
-            .border(1.dp, Color(0xFFCBD3DE), RoundedCornerShape(10.dp))
+            .border(2.dp, cardBorder, RoundedCornerShape(8.dp))
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -472,57 +475,58 @@ private fun CompactInstrumentStrip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // CAP readout
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(68.dp)) {
-                Text("CAP", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.Gray)
-                Text("%03d".format(snap.capDeg), fontSize = 26.sp, fontWeight = FontWeight.Black, color = fg)
-                snap.ele?.let { Text("${it.toInt()} m", fontSize = 10.sp, color = Color.Gray) }
+            // Enlarged high-contrast CAP readout
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(92.dp)) {
+                Text("CAP", fontSize = 11.sp, fontWeight = FontWeight.Black, color = subFg)
+                Text("%03d".format(snap.capDeg), fontSize = 40.sp, lineHeight = 40.sp, fontWeight = FontWeight.Black, color = fg)
+                snap.ele?.let { Text("${it.toInt()} m", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = subFg) }
             }
-            // Blue ODO + Partial
-            Column(modifier = Modifier.weight(1f)) {
+            // Enlarged saturated-blue ODO + bold PART
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(6.dp))
                         .background(TrackBlue)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("ODO", color = Color(0xCCFFFFFF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Text(formatEuropeanKm(snap.odoKm), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                    Text("ODO", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                    Text(formatEuropeanKm(snap.odoKm), color = Color.White, fontSize = 36.sp, lineHeight = 36.sp, fontWeight = FontWeight.Black)
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("PART", fontSize = 10.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
-                    Text(formatEuropeanKm(snap.partialKm), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = fg)
+                    Text("PART", fontSize = 11.sp, color = subFg, fontWeight = FontWeight.Black)
+                    Text(formatEuropeanKm(snap.partialKm), fontSize = 22.sp, fontWeight = FontWeight.Black, color = fg)
                 }
             }
             // Speed + DZ + Timer
             Column(horizontalAlignment = Alignment.End) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("${snap.speedKph.toInt()}", fontSize = 22.sp, fontWeight = FontWeight.Black, color = fg)
-                    Text("km/h", fontSize = 10.sp, color = Color.Gray)
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("${snap.speedKph.toInt()}", fontSize = 26.sp, lineHeight = 26.sp, fontWeight = FontWeight.Black, color = fg)
+                    Text("km/h", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = subFg)
                 }
                 snap.activeSpeedZone?.let { dz ->
                     Box(
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(30.dp)
                             .clip(CircleShape)
                             .background(if (dz.overspeed) DangerRed else Color.White)
-                            .border(3.dp, if (dz.approaching) SpeedOrange else DangerRed, CircleShape),
+                            .border(3.5.dp, if (dz.approaching) SpeedOrange else DangerRed, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(dz.limitKph.toString(), fontSize = 11.sp, fontWeight = FontWeight.Black, color = if (dz.overspeed) Color.White else Color.Black)
+                        Text(dz.limitKph.toString(), fontSize = 12.sp, fontWeight = FontWeight.Black, color = if (dz.overspeed) Color.White else Color.Black)
                     }
                 }
                 Text(
                     "${formatTimeMMSS(snap.elapsedSec)}  +${formatTimeMMSS(snap.penaltySec)}",
-                    fontSize = 10.sp,
-                    color = if (snap.penaltySec > 0) DangerRed else Color.Gray,
-                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    color = if (snap.penaltySec > 0) DangerRed else subFg,
+                    fontWeight = FontWeight.Black,
                 )
             }
         }
@@ -534,20 +538,20 @@ private fun CompactInstrumentStrip(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(6.dp))
                     .background(SpeedGreen)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("${wp.name} OPEN", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                Text("${wp.distM.toInt()} m · BRG ${wp.bearingDeg}°", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("${wp.name} OPEN", color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
+                Text("${wp.distM.toInt()} m · BRG ${wp.bearingDeg}°", color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
             }
         }
 
-        // Glove-friendly ICO buttons
+        // Glove-friendly high-contrast ICO buttons
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            IcoButton("-0,01", Modifier.weight(1f)) { RallySessionManager.adjustOdo(-0.01) }
-            IcoButton("+0,01", Modifier.weight(1f)) { RallySessionManager.adjustOdo(0.01) }
-            IcoButton("SNAP", Modifier.weight(1f), primary = true) { RallySessionManager.snapOdo() }
-            IcoButton("RST", Modifier.weight(1f)) { RallySessionManager.resetPartial() }
+            IcoButton("-0,01", Modifier.weight(1f), nightMode = ui.nightMode) { RallySessionManager.adjustOdo(-0.01) }
+            IcoButton("+0,01", Modifier.weight(1f), nightMode = ui.nightMode) { RallySessionManager.adjustOdo(0.01) }
+            IcoButton("SNAP", Modifier.weight(1f), primary = true, nightMode = ui.nightMode) { RallySessionManager.snapOdo() }
+            IcoButton("RST", Modifier.weight(1f), nightMode = ui.nightMode) { RallySessionManager.resetPartial() }
         }
 
         if (snap.mode != DriveMode.LIVE_GPS && !ui.showMap) {
@@ -589,18 +593,26 @@ private fun ReplayControlsBar(
 }
 
 @Composable
-private fun IcoButton(label: String, modifier: Modifier = Modifier, primary: Boolean = false, onClick: () -> Unit) {
-    val bg = if (primary) TrackBlue else Color(0xFFE3E8EF)
-    val fg = if (primary) Color.White else Color(0xFF11161C)
+private fun IcoButton(
+    label: String,
+    modifier: Modifier = Modifier,
+    primary: Boolean = false,
+    nightMode: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val bg = if (primary) TrackBlue else if (nightMode) Color(0xFF1F2A3A) else Color.White
+    val fg = if (primary || nightMode) Color.White else Color.Black
+    val borderColor = if (primary) TrackBlue else if (nightMode) Color(0xFF64748B) else Color.Black
     Box(
         modifier = modifier
-            .height(36.dp)
-            .clip(RoundedCornerShape(7.dp))
+            .height(40.dp)
+            .clip(RoundedCornerShape(6.dp))
             .background(bg)
+            .border(if (primary) 0.dp else 2.dp, borderColor, RoundedCornerShape(6.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = fg, fontWeight = FontWeight.Black, fontSize = 12.sp)
+        Text(label, color = fg, fontWeight = FontWeight.Black, fontSize = 13.sp)
     }
 }
 
@@ -743,49 +755,57 @@ private fun LandscapeHeaderTelemetry(snap: ch.pedretti.roadbooker.core.RallySnap
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = "CAP %03d°".format(snap.capDeg),
-            color = Color.White,
-            fontWeight = FontWeight.Black,
-            fontSize = 13.sp,
-        )
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(4.dp))
-                .background(TrackBlue)
-                .padding(horizontal = 7.dp, vertical = 2.dp),
+                .clip(RoundedCornerShape(5.dp))
+                .background(Color.Black)
+                .border(1.5.dp, Color.White, RoundedCornerShape(5.dp))
+                .padding(horizontal = 8.dp, vertical = 2.dp),
         ) {
             Text(
-                text = "ODO ${formatEuropeanKm(snap.odoKm)}",
+                text = "CAP %03d°".format(snap.capDeg),
                 color = Color.White,
                 fontWeight = FontWeight.Black,
-                fontSize = 13.sp,
+                fontSize = 22.sp,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(5.dp))
+                .background(TrackBlue)
+                .padding(horizontal = 9.dp, vertical = 2.dp),
+        ) {
+            Text(
+                text = formatEuropeanKm(snap.odoKm),
+                color = Color.White,
+                fontWeight = FontWeight.Black,
+                fontSize = 24.sp,
             )
         }
         Text(
-            text = "PART ${formatEuropeanKm(snap.partialKm)}",
-            color = Color(0xFFDDE3EB),
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.sp,
+            text = "P ${formatEuropeanKm(snap.partialKm)}",
+            color = Color.White,
+            fontWeight = FontWeight.Black,
+            fontSize = 15.sp,
         )
         Text(
             text = "${snap.speedKph.toInt()} km/h",
-            color = Color(0xFFDDE3EB),
+            color = Color.White,
             fontWeight = FontWeight.Bold,
-            fontSize = 12.sp,
+            fontSize = 15.sp,
         )
         snap.activeSpeedZone?.let { dz ->
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
                     .background(if (dz.overspeed) DangerRed else SpeedOrange)
-                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
             ) {
                 Text(
                     text = "DZ ${dz.limitKph}",
                     color = Color.White,
                     fontWeight = FontWeight.Black,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                 )
             }
         }
@@ -794,13 +814,13 @@ private fun LandscapeHeaderTelemetry(snap: ch.pedretti.roadbooker.core.RallySnap
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
                     .background(SpeedGreen)
-                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
             ) {
                 Text(
                     text = "${wp.name} ${wp.distM.toInt()}m",
                     color = Color.White,
                     fontWeight = FontWeight.Black,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                 )
             }
         }
@@ -813,7 +833,7 @@ private fun LandscapeTowerControlBar(
     timeScale: Double,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().height(34.dp),
+        modifier = Modifier.fillMaxWidth().height(36.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -850,17 +870,19 @@ private fun TowerBarButton(
     activeColor: Color? = null,
     onClick: () -> Unit,
 ) {
-    val bg = activeColor ?: if (active) TrackBlue else Color(0xFFE3E8EF)
-    val fg = if (active || activeColor != null) Color.White else Color(0xFF11161C)
+    val bg = activeColor ?: if (active) TrackBlue else Color.White
+    val fg = if (active || activeColor != null) Color.White else Color.Black
+    val borderColor = if (active || activeColor != null) bg else Color.Black
     Box(
         modifier = modifier
             .fillMaxHeight()
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(5.dp))
             .background(bg)
+            .border(1.5.dp, borderColor, RoundedCornerShape(5.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = fg, fontWeight = FontWeight.Black, fontSize = 11.sp)
+        Text(label, color = fg, fontWeight = FontWeight.Black, fontSize = 12.sp)
     }
 }
 
@@ -872,9 +894,10 @@ private fun RoadbookScrollPane(
     towerMode: Boolean = false,
 ) {
     val listState = rememberLazyListState()
-    LaunchedEffect(activeTulipIdx) {
+    LaunchedEffect(activeTulipIdx, towerMode) {
         if (activeTulipIdx in bundle.tulips.indices) {
-            listState.animateScrollToItem((activeTulipIdx - 1).coerceAtLeast(0))
+            val target = if (towerMode) activeTulipIdx else (activeTulipIdx - 1).coerceAtLeast(0)
+            listState.animateScrollToItem(target, scrollOffset = 0)
         }
     }
 
@@ -883,16 +906,17 @@ private fun RoadbookScrollPane(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFFE8EDF3))
+                    .background(Color.White)
+                    .border(1.dp, Color.Black)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     "${bundle.stage.name} · ${bundle.stage.distanceDisplay} km · ${bundle.tulips.size} tulips",
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Black,
                     fontSize = 12.sp,
-                    color = Color(0xFF11161C),
+                    color = Color.Black,
                 )
                 Text(
                     if (bundle.stage.osmAvailable) "OSM LIVE" else "GPX ONLY",
@@ -901,24 +925,32 @@ private fun RoadbookScrollPane(
                     fontWeight = FontWeight.Black,
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(if (bundle.stage.osmAvailable) SpeedGreen else Color.Gray)
+                        .background(if (bundle.stage.osmAvailable) SpeedGreen else Color.Black)
                         .padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }
         }
 
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().background(Color(0xFFDDE3EB)),
-            verticalArrangement = Arrangement.spacedBy(if (towerMode) 4.dp else 3.dp),
-        ) {
-            itemsIndexed(bundle.tulips, key = { _, t -> t.index }) { _, tulip ->
-                TulipRowCard(
-                    tulip = tulip,
-                    isActive = tulip.index == activeTulipIdx,
-                    towerMode = towerMode,
-                    onClick = { RallySessionManager.seekKm(tulip.cumKm) },
-                )
+        BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color.White)) {
+            val dynamicRowHeight = if (towerMode) {
+                if (maxHeight < 220.dp) maxHeight else ((maxHeight - 3.dp) / 2f).coerceIn(118.dp, 172.dp)
+            } else {
+                108.dp
+            }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize().background(Color.White),
+                verticalArrangement = Arrangement.spacedBy(if (towerMode) 3.dp else 2.dp),
+            ) {
+                itemsIndexed(bundle.tulips, key = { _, t -> t.index }) { _, tulip ->
+                    TulipRowCard(
+                        tulip = tulip,
+                        isActive = tulip.index == activeTulipIdx,
+                        towerMode = towerMode,
+                        rowHeight = dynamicRowHeight,
+                        onClick = { RallySessionManager.seekKm(tulip.cumKm) },
+                    )
+                }
             }
         }
     }
@@ -929,32 +961,31 @@ private fun TulipRowCard(
     tulip: DigitalTulip,
     isActive: Boolean,
     towerMode: Boolean = false,
+    rowHeight: androidx.compose.ui.unit.Dp = if (towerMode) 148.dp else 108.dp,
     onClick: () -> Unit,
 ) {
     val frameColor = when {
         tulip.danger == 3 -> DangerRed
         tulip.kind == ElementKind.SPEED_ZONE || tulip.speedLimitKph != null -> SpeedOrange
-        isActive -> ActiveGold
-        else -> Color(0xFF11161C)
+        else -> Color.Black
     }
-    val frameWidth = if (isActive || tulip.danger == 3 || tulip.kind == ElementKind.SPEED_ZONE) 3.dp else 1.5.dp
-    val rowBg = if (isActive) Color(0xFFFFF8D0) else Color.White
+    val frameWidth = if (isActive || tulip.danger == 3 || tulip.kind == ElementKind.SPEED_ZONE) 3.5.dp else 1.dp
+    val rowBg = if (isActive) ActiveYellow else Color.White
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(if (towerMode) 148.dp else 104.dp)
+            .height(rowHeight)
             .background(rowBg)
             .border(frameWidth, frameColor)
             .clickable(onClick = onClick),
     ) {
-        // Distance box
+        // Distance box (no inner 4-sided border — single outer frame + single vertical divider)
         Column(
             modifier = Modifier
                 .weight(0.27f)
                 .fillMaxHeight()
-                .background(if (tulip.shortPrevHighlight) ShortGreenBg else Color.Transparent)
-                .border(0.75.dp, Color(0xFF222222)),
+                .background(if (tulip.shortPrevHighlight && !isActive) ShortGreenBg else Color.Transparent),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
@@ -965,7 +996,7 @@ private fun TulipRowCard(
                 Text(
                     tulip.marginal.toString(),
                     color = Color.White,
-                    fontSize = if (towerMode) 13.sp else 11.sp,
+                    fontSize = if (towerMode) 14.sp else 11.sp,
                     fontWeight = FontWeight.Black,
                     modifier = Modifier
                         .clip(RoundedCornerShape(3.dp))
@@ -980,7 +1011,7 @@ private fun TulipRowCard(
                         else -> Color(0xFF00BCD4)
                     }
                     Box(
-                        modifier = Modifier.size(if (towerMode) 24.dp else 20.dp).clip(CircleShape).background(bg),
+                        modifier = Modifier.size(if (towerMode) 26.dp else 21.dp).clip(CircleShape).background(bg),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -993,13 +1024,13 @@ private fun TulipRowCard(
                 }
             }
             Box(
-                modifier = Modifier.fillMaxWidth().background(TrackBlue).padding(vertical = if (towerMode) 4.dp else 2.dp),
+                modifier = Modifier.fillMaxWidth().background(TrackBlue).padding(vertical = if (towerMode) 5.dp else 2.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     tulip.cumKmDisplay,
                     color = Color.White,
-                    fontSize = if (towerMode) 24.sp else 18.sp,
+                    fontSize = if (towerMode) 26.sp else 19.sp,
                     fontWeight = FontWeight.Black,
                 )
             }
@@ -1007,14 +1038,14 @@ private fun TulipRowCard(
                 Text(
                     tulip.relKmDisplay,
                     color = Color.Black,
-                    fontSize = if (towerMode) 26.sp else 20.sp,
+                    fontSize = if (towerMode) 28.sp else 21.sp,
                     fontWeight = FontWeight.Black,
                 )
                 if (tulip.shortNextArrow) {
                     Text(
                         "↓",
                         color = SpeedGreen,
-                        fontSize = if (towerMode) 22.sp else 18.sp,
+                        fontSize = if (towerMode) 24.sp else 19.sp,
                         fontWeight = FontWeight.Black,
                         modifier = Modifier.align(Alignment.BottomEnd).padding(end = 5.dp),
                     )
@@ -1022,13 +1053,15 @@ private fun TulipRowCard(
             }
         }
 
-        // Native Canvas tulip diagram
+        // Single crisp vertical divider
+        Box(modifier = Modifier.fillMaxHeight().width(1.5.dp).background(Color.Black))
+
+        // Native Canvas tulip diagram (white background kept crisp for instant diagram legibility)
         Canvas(
             modifier = Modifier
                 .weight(0.35f)
                 .fillMaxHeight()
-                .background(Color.White)
-                .border(0.75.dp, Color(0xFF222222)),
+                .background(if (isActive) Color(0xFFFFFBE0) else Color.White),
         ) {
             drawIntoCanvas { canvas ->
                 TulipCanvasRenderer.drawTulipDiagram(
@@ -1039,28 +1072,31 @@ private fun TulipRowCard(
             }
         }
 
-        // Description box
+        // Single crisp vertical divider
+        Box(modifier = Modifier.fillMaxHeight().width(1.5.dp).background(Color.Black))
+
+        // Description box (pure black high-sunlight typography)
         Column(
             modifier = Modifier
                 .weight(0.38f)
                 .fillMaxHeight()
-                .padding(horizontal = if (towerMode) 10.dp else 7.dp, vertical = if (towerMode) 7.dp else 5.dp),
+                .padding(horizontal = if (towerMode) 10.dp else 7.dp, vertical = if (towerMode) 6.dp else 4.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Column {
                 tulip.bearingDeg?.let {
                     Text(
-                        it.toString(),
-                        fontSize = if (towerMode) 26.sp else 21.sp,
+                        "$it°",
+                        fontSize = if (towerMode) 28.sp else 22.sp,
                         fontWeight = FontWeight.Black,
                         color = Color.Black,
                     )
                 }
                 for (note in tulip.annotations.take(if (towerMode) 4 else 3)) {
                     Text(
-                        note,
-                        fontSize = if (towerMode) 14.sp else 11.sp,
-                        fontWeight = FontWeight.Bold,
+                        note.replace("_", " "),
+                        fontSize = if (towerMode) 15.sp else 12.sp,
+                        fontWeight = FontWeight.Black,
                         color = if (note.startsWith("DZ")) DangerRed else Color.Black,
                     )
                 }
@@ -1073,8 +1109,9 @@ private fun TulipRowCard(
             if (audit.isNotEmpty()) {
                 Text(
                     audit,
-                    fontSize = if (towerMode) 11.sp else 9.sp,
-                    color = Color(0xFF455A64),
+                    fontSize = if (towerMode) 12.sp else 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black,
                     maxLines = 1,
                 )
             }
