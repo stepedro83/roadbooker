@@ -81,6 +81,7 @@ class RoadbookCarScreen(carContext: CarContext) : Screen(carContext), SurfaceCal
     }
 
     override fun onStart(owner: LifecycleOwner) {
+        RallySessionManager.reclaimWheelControlsIfEnabled()
         stateJob = scope.launch {
             combine(RallySessionManager.state, SlippyTileCache.tileVersion) { uiState, _ ->
                 uiState
@@ -139,6 +140,11 @@ class RoadbookCarScreen(carContext: CarContext) : Screen(carContext), SurfaceCal
                 showMap = uiState.showMap,
                 nightMode = uiState.nightMode,
                 visibleArea = visibleArea,
+                wheelModeBadge = if (uiState.wheelControlsEnabled) {
+                    "WHEEL: ${uiState.wheelControlMode.label}"
+                } else {
+                    null
+                },
             )
         } finally {
             runCatching { s.unlockCanvasAndPost(canvas) }
@@ -246,6 +252,28 @@ class CarMenuScreen(carContext: CarContext) : Screen(carContext) {
         )
         listBuilder.addItem(
             Row.Builder()
+                .setTitle(
+                    if (ui.wheelControlsEnabled) {
+                        "Wheel Controls: ON (${ui.wheelControlMode.label})"
+                    } else {
+                        "Wheel Controls: OFF"
+                    }
+                )
+                .addText("Next/Prev=Note|ODO · Play=Mode · 2x=SNAP")
+                .setOnClickListener {
+                    RallySessionManager.toggleWheelControls()
+                    val nowOn = RallySessionManager.state.value.wheelControlsEnabled
+                    CarToast.makeText(
+                        carContext,
+                        if (nowOn) "Steering-wheel controls ON" else "Steering-wheel controls OFF",
+                        CarToast.LENGTH_SHORT,
+                    ).show()
+                    screenManager.pop()
+                }
+                .build()
+        )
+        listBuilder.addItem(
+            Row.Builder()
                 .setTitle(if (ui.nightMode) "Switch to Day Theme" else "Switch to Night Theme")
                 .setOnClickListener {
                     RallySessionManager.toggleNightMode()
@@ -257,7 +285,7 @@ class CarMenuScreen(carContext: CarContext) : Screen(carContext) {
         val activeId = ui.activeId
         val stages = ui.bundle?.availableStages.orEmpty()
         if (activeId != null) {
-            for (s in stages.take(2)) {
+            for (s in stages.take(1)) {
                 listBuilder.addItem(
                     Row.Builder()
                         .setTitle("${s.name} (${formatEuropeanKm(s.distanceKm)} km)")

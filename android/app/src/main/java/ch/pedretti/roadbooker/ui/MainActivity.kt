@@ -345,7 +345,7 @@ private fun RoadbookCockpitApp(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (isLandscape && snap != null) {
-                LandscapeHeaderTelemetry(snap)
+                LandscapeHeaderTelemetry(snap, ui)
             } else {
                 Text(
                     text = "ROADBOOKER",
@@ -850,7 +850,10 @@ private fun MapOverlayButton(label: String, active: Boolean = false, onClick: ()
 }
 
 @Composable
-private fun LandscapeHeaderTelemetry(snap: ch.pedretti.roadbooker.core.RallySnapshot) {
+private fun LandscapeHeaderTelemetry(
+    snap: ch.pedretti.roadbooker.core.RallySnapshot,
+    ui: RallyUiState,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -921,6 +924,28 @@ private fun LandscapeHeaderTelemetry(snap: ch.pedretti.roadbooker.core.RallySnap
                     color = Color.White,
                     fontWeight = FontWeight.Black,
                     fontSize = 12.sp,
+                )
+            }
+        }
+        if (ui.wheelControlsEnabled) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(
+                        if (ui.wheelControlMode == ch.pedretti.roadbooker.service.WheelControlMode.ODO) {
+                            SpeedOrange
+                        } else {
+                            TrackBlue
+                        }
+                    )
+                    .clickable { RallySessionManager.toggleWheelControlMode() }
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = "W:${ui.wheelControlMode.label}",
+                    color = Color.White,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 11.sp,
                 )
             }
         }
@@ -1336,9 +1361,28 @@ private fun SettingsDialog(
                         onCheckedChange = { RallySessionManager.toggleNightMode() },
                     )
                 }
-                Text("Bluetooth Handlebar Controls", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Steering wheel / Media controls", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(
+                            "Hijacks Next/Prev/Play on Android Auto (${ui.wheelControlMode.label})",
+                            fontSize = 11.sp,
+                            color = Color.Gray,
+                        )
+                    }
+                    Switch(
+                        checked = ui.wheelControlsEnabled,
+                        onCheckedChange = { RallySessionManager.setWheelControlsEnabled(it) },
+                    )
+                }
+                Text("Steering Wheel & Handlebar Controls", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 Text(
-                    "• Roll UP / DOWN: Vol+/-, D-Pad ↑/↓, F1/F2, W/S, PgUp/PgDn, Btn Y/A\n" +
+                    "• Car Wheel (Media): Next/Prev = Note or ODO ±0,01 · 1× Play = NOTE↔ODO · 2× Play = SNAP · Hold = ±0,10\n" +
+                        "• Roll UP / DOWN: Vol+/-, D-Pad ↑/↓, F1/F2, W/S, PgUp/PgDn, Btn Y/A\n" +
                         "• ODO −/+: D-Pad ←/→, Prev/Next Track, F3/F4, A/D, −/+ (hold for ±0,10)\n" +
                         "• SNAP / RST: Enter, D-Pad Center, Play/Pause, F5, C (long-press = RST), R\n" +
                         "• Map: M / F6 · Auto-scroll: Space / F7",

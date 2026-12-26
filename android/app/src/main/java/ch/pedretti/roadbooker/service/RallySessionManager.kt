@@ -35,6 +35,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
+enum class WheelControlMode(val label: String) {
+    NOTES("NOTE"),
+    ODO("ODO"),
+}
+
 data class RallyUiState(
     val activeId: String? = null,
     val bundle: RoadbookBundle? = null,
@@ -46,6 +51,8 @@ data class RallyUiState(
     val showMap: Boolean = false,
     val nightMode: Boolean = false,
     val keepScreenOn: Boolean = true,
+    val wheelControlsEnabled: Boolean = false,
+    val wheelControlMode: WheelControlMode = WheelControlMode.NOTES,
     val lastHardwareKeyLabel: String? = null,
     val lastGpsLat: Double? = null,
     val lastGpsLon: Double? = null,
@@ -56,11 +63,14 @@ data class RallyUiState(
 object RallySessionManager : SensorEventListener {
     private const val PREFS_NAME = "roadbooker_prefs"
     private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
+    private const val KEY_WHEEL_CONTROLS = "wheel_controls_enabled"
     private const val KEY_RECENT_DESTINATIONS = "recent_destinations"
     private val json = Json { ignoreUnknownKeys = true }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var prefs: SharedPreferences? = null
+    private var mediaButtonController: RallyMediaButtonController? = null
+    private var pendingPlayTapJob: Job? = null
     private var repo: RoadbookRepository? = null
     private var engine: RallySimEngine? = null
     private var tickerJob: Job? = null
@@ -77,6 +87,7 @@ object RallySessionManager : SensorEventListener {
         val sp = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs = sp
         val keepOn = sp.getBoolean(KEY_KEEP_SCREEN_ON, true)
+        val wheelOn = sp.getBoolean(KEY_WHEEL_CONTROLS, false)
         val recents = runCatching {
             val raw = sp.getString(KEY_RECENT_DESTINATIONS, null)
             if (raw.isNullOrBlank()) emptyList()
@@ -86,13 +97,26 @@ object RallySessionManager : SensorEventListener {
         repo = RoadbookRepository(appCtx)
         sensorManager = appCtx.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         toneGen = runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60) }.getOrNull()
+        mediaButtonController = RallyMediaButtonController(
+            context = appCtx,
+            onNext = { scope.launch { onWheelNext() } },
+            onPrev = { scope.launch { onWheelPrev() } },
+            onPlayPause = { scope.launch { onWheelPlayPause() } },
+            onFastForward = { scope.launch { onWheelFastStep(0.10) } },
+            onRewind = { scope.launch { onWheelFastStep(-0.10) } },
+        )
 
         val list = repo!!.listRoadbooks()
         _state.value = _state.value.copy(
             library = list,
             keepScreenOn = keepOn,
+            wheelControlsEnabled = wheelOn,
             recentDestinations = recents,
         )
+        if (wheelOn) {
+            mediaButtonController?.enable()
+            pushWheelMetadata()
+        }
         if (list.isNotEmpty() && _state.value.bundle == null) {
             scope.launch { selectRoadbook(list.first().id, 1) }
         }
@@ -236,6 +260,7 @@ object RallySessionManager : SensorEventListener {
         }
         engine = eng
         _state.value = _state.value.copy(activeId = id, bundle = bundle, snapshot = eng.snapshot())
+        pushWheelMetadata()
         ensureTicker()
     }
 
@@ -356,6 +381,111 @@ object RallySessionManager : SensorEventListener {
     fun setKeepScreenOn(enabled: Boolean) {
         prefs?.edit()?.putBoolean(KEY_KEEP_SCREEN_ON, enabled)?.apply()
         _state.value = _state.value.copy(keepScreenOn = enabled)
+    }
+
+    fun setWheelControlsEnabled(enabled: Boolean) {
+        prefs?.edit()?.putBoolean(KEY_WHEEL_CONTROLS, enabled)?.apply()
+        _state.value = _state.value.copy(wheelControlsEnabled = enabled)
+        if (enabled) {
+            mediaButtonController?.enable()
+            pushWheelMetadata()
+            toneGen?.startTone(ToneGenerator.TONE_PROP_BEEP, 110)
+        } else {
+            pendingPlayTapJob?.cancel()
+            pendingPlayTapJob = null
+            mediaButtonController?.disable()
+        }
+    }
+
+    fun toggleWheelControls() {
+        setWheelControlsEnabled(!_state.value.wheelControlsEnabled)
+    }
+
+    fun toggleWheelControlMode() {
+        val next = if (_state.value.wheelControlMode == WheelControlMode.NOTES) {
+            WheelControlMode.ODO
+        } else {
+            WheelControlMode.NOTES
+        }
+        _state.value = _state.value.copy(
+            wheelControlMode = next,
+            lastHardwareKeyLabel = "WHEEL → Mode ${next.label}",
+        )
+        toneGen?.startTone(
+            if (next == WheelControlMode.NOTES) ToneGenerator.TONE_PROP_BEEP else ToneGenerator.TONE_PROP_BEEP2,
+            120,
+        )
+        pushWheelMetadata()
+    }
+
+    fun reclaimWheelControlsIfEnabled() {
+        if (_state.value.wheelControlsEnabled) {
+            mediaButtonController?.enable()
+            pushWheelMetadata()
+        }
+    }
+
+    private fun onWheelNext() {
+        if (_state.value.wheelControlMode == WheelControlMode.NOTES) {
+            scrollTulip(1)
+            _state.value = _state.value.copy(lastHardwareKeyLabel = "WHEEL NEXT → Roll DOWN")
+        } else {
+            adjustOdo(0.01)
+            _state.value = _state.value.copy(lastHardwareKeyLabel = "WHEEL NEXT → ODO +0,01")
+        }
+    }
+
+    private fun onWheelPrev() {
+        if (_state.value.wheelControlMode == WheelControlMode.NOTES) {
+            scrollTulip(-1)
+            _state.value = _state.value.copy(lastHardwareKeyLabel = "WHEEL PREV → Roll UP")
+        } else {
+            adjustOdo(-0.01)
+            _state.value = _state.value.copy(lastHardwareKeyLabel = "WHEEL PREV → ODO -0,01")
+        }
+    }
+
+    private fun onWheelFastStep(deltaKm: Double) {
+        adjustOdo(deltaKm)
+        val lbl = if (deltaKm > 0) "+0,10" else "-0,10"
+        _state.value = _state.value.copy(lastHardwareKeyLabel = "WHEEL HOLD → ODO $lbl")
+    }
+
+    private fun onWheelPlayPause() {
+        val pending = pendingPlayTapJob
+        if (pending != null && pending.isActive) {
+            pending.cancel()
+            pendingPlayTapJob = null
+            snapOdo()
+            toneGen?.startTone(ToneGenerator.TONE_PROP_ACK, 180)
+            _state.value = _state.value.copy(lastHardwareKeyLabel = "WHEEL 2× PLAY → SNAP ODO")
+            pushWheelMetadata()
+        } else {
+            pendingPlayTapJob = scope.launch {
+                delay(420L)
+                pendingPlayTapJob = null
+                toggleWheelControlMode()
+            }
+        }
+    }
+
+    private fun pushWheelMetadata() {
+        val st = _state.value
+        if (!st.wheelControlsEnabled) return
+        val snap = st.snapshot
+        val tulip = snap?.let { st.bundle?.tulips?.getOrNull(it.activeTulipIdx) }
+        val title = if (snap != null) {
+            val marg = tulip?.marginal?.let { "#$it · " }.orEmpty()
+            "${marg}${ch.pedretti.roadbooker.core.formatEuropeanKm(snap.odoKm)} km · %03d°".format(snap.capDeg)
+        } else {
+            "Roadbooker FIM"
+        }
+        val subtitle = if (snap != null) {
+            "WHEEL: ${st.wheelControlMode.label} · PART ${ch.pedretti.roadbooker.core.formatEuropeanKm(snap.partialKm)}"
+        } else {
+            "WHEEL: ${st.wheelControlMode.label}"
+        }
+        mediaButtonController?.updateMetadata(title, subtitle)
     }
 
     fun clearError() {
@@ -499,5 +629,6 @@ object RallySessionManager : SensorEventListener {
     private fun pushSnapshot() {
         val eng = engine ?: return
         _state.value = _state.value.copy(snapshot = eng.snapshot())
+        pushWheelMetadata()
     }
 }

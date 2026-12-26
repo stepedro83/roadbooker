@@ -610,6 +610,7 @@ object TulipCanvasRenderer {
         showMap: Boolean,
         nightMode: Boolean,
         visibleArea: Rect? = null,
+        wheelModeBadge: String? = null,
     ) {
         val bg = if (nightMode) Color.rgb(10, 14, 20) else Color.WHITE
         val card = if (nightMode) Color.rgb(18, 24, 34) else Color.WHITE
@@ -724,6 +725,24 @@ object TulipCanvasRenderer {
                 tp.textSize = pill.height() * 0.54f
                 canvas.drawText("${wp.name} · ${wp.distM.toInt()}m", pill.centerX(), pill.centerY() + tp.textSize * 0.34f, tp)
             }
+        }
+
+        // Steering-wheel media control mode badge (top-left of left cockpit card)
+        if (!wheelModeBadge.isNullOrBlank()) {
+            val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (wheelModeBadge.contains("ODO")) SPEED_ORANGE else TRACK_BLUE
+            }
+            val badgeTp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = Typeface.DEFAULT_BOLD
+                color = Color.WHITE
+                textAlign = Paint.Align.LEFT
+                textSize = max(14f, leftRect.height() * 0.044f)
+            }
+            val tw = badgeTp.measureText(wheelModeBadge)
+            val bh = badgeTp.textSize * 1.55f
+            val badgeRect = RectF(leftRect.left + 10f, leftRect.top + 10f, leftRect.left + 26f + tw, leftRect.top + 10f + bh)
+            canvas.drawRoundRect(badgeRect, 8f, 8f, badgePaint)
+            canvas.drawText(wheelModeBadge, badgeRect.left + 8f, badgeRect.centerY() + badgeTp.textSize * 0.35f, badgeTp)
         }
 
         // RIGHT: Rolling FIM Roadbook (active tulip + next 2, crisp single borders)
