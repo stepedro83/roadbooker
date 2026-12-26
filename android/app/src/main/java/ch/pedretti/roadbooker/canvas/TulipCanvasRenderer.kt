@@ -609,6 +609,7 @@ object TulipCanvasRenderer {
         snapshot: RallySnapshot?,
         showMap: Boolean,
         nightMode: Boolean,
+        visibleArea: Rect? = null,
     ) {
         val bg = if (nightMode) Color.rgb(10, 14, 20) else Color.WHITE
         val card = if (nightMode) Color.rgb(18, 24, 34) else Color.WHITE
@@ -617,19 +618,31 @@ object TulipCanvasRenderer {
 
         canvas.drawColor(bg)
 
+        val safeLeft = visibleArea?.takeIf { !it.isEmpty }?.left?.coerceIn(0, width) ?: 0
+        val safeTop = visibleArea?.takeIf { !it.isEmpty }?.top?.coerceIn(0, height) ?: 0
+        val safeRight = visibleArea?.takeIf { !it.isEmpty }?.right?.coerceIn(safeLeft + 1, width) ?: width
+        val safeBottom = visibleArea?.takeIf { !it.isEmpty }?.bottom?.coerceIn(safeTop + 1, height) ?: height
+        val safeW = (safeRight - safeLeft).toFloat()
+        val safeH = (safeBottom - safeTop).toFloat()
+
         val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
         if (bundle == null || snapshot == null) {
             tp.color = text
-            tp.textSize = min(width, height) * 0.06f
+            tp.textSize = min(safeW, safeH) * 0.06f
             tp.textAlign = Paint.Align.CENTER
-            canvas.drawText("Open Roadbooker on phone to import a GPX", width / 2f, height / 2f, tp)
+            canvas.drawText(
+                "Open Roadbooker on phone to import a GPX",
+                safeLeft + safeW / 2f,
+                safeTop + safeH / 2f,
+                tp,
+            )
             return
         }
 
         val pad = 8f
-        val leftW = width * 0.36f
-        val leftRect = RectF(pad, pad, leftW - pad / 2f, height - pad)
-        val rightRect = RectF(leftW + pad / 2f, pad, width - pad, height - pad)
+        val leftW = safeLeft + safeW * 0.36f
+        val leftRect = RectF(safeLeft + pad, safeTop + pad, leftW - pad / 2f, safeBottom - pad)
+        val rightRect = RectF(leftW + pad / 2f, safeTop + pad, safeRight - pad, safeBottom - pad)
 
         // LEFT: High-sunlight Instruments OR Trail Map
         if (showMap) {

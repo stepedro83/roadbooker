@@ -37,11 +37,13 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -52,6 +54,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -66,6 +69,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -87,16 +91,23 @@ import ch.pedretti.roadbooker.canvas.MapLayer
 import ch.pedretti.roadbooker.canvas.MapProjection
 import ch.pedretti.roadbooker.canvas.SlippyTileCache
 import ch.pedretti.roadbooker.canvas.TulipCanvasRenderer
+import ch.pedretti.roadbooker.core.DestinationCandidate
 import ch.pedretti.roadbooker.core.DigitalTulip
 import ch.pedretti.roadbooker.core.DriveMode
 import ch.pedretti.roadbooker.core.ElementKind
 import ch.pedretti.roadbooker.core.RoadbookBundle
+import ch.pedretti.roadbooker.core.RoutePlanner
+import ch.pedretti.roadbooker.core.RouteProfile
 import ch.pedretti.roadbooker.core.WaypointType
 import ch.pedretti.roadbooker.core.formatEuropeanKm
 import ch.pedretti.roadbooker.core.formatTimeMMSS
 import ch.pedretti.roadbooker.service.RallyLocationService
 import ch.pedretti.roadbooker.service.RallySessionManager
 import ch.pedretti.roadbooker.service.RallyUiState
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import kotlinx.coroutines.launch
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
@@ -139,6 +150,10 @@ class MainActivity : ComponentActivity() {
                         ui = ui,
                         onImportGpx = { gpxPicker.launch(arrayOf("*/*")) },
                         onToggleLiveGps = { enableLiveGps() },
+                        onRequestGps = { onOk, onErr -> fetchCurrentGps(onOk, onErr) },
+                        onEnsureLocationService = {
+                            if (hasLocationPermission()) startLocationService()
+                        },
                     )
                 }
             }
@@ -218,6 +233,66 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun hasLocationPermission(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun fetchCurrentGps(
+        onResult: (Double, Double) -> Unit,
+        onUnavailable: (String) -> Unit,
+    ) {
+        if (!hasLocationPermission()) {
+            val perms = buildList {
+                add(Manifest.permission.ACCESS_FINE_LOCATION)
+                add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            locationPermLauncher.launch(perms.toTypedArray())
+            RallySessionManager.currentOrigin()?.let { (la, lo) ->
+                onResult(la, lo)
+                return
+            }
+            onUnavailable("Grant location permission, then tap Refresh GPS")
+            return
+        }
+        val fused = LocationServices.getFusedLocationProviderClient(this)
+        runCatching {
+            fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
+                .addOnSuccessListener { loc ->
+                    if (loc != null) {
+                        RallySessionManager.updateKnownGps(loc.latitude, loc.longitude)
+                        onResult(loc.latitude, loc.longitude)
+                    } else {
+                        fused.lastLocation
+                            .addOnSuccessListener { last ->
+                                if (last != null) {
+                                    RallySessionManager.updateKnownGps(last.latitude, last.longitude)
+                                    onResult(last.latitude, last.longitude)
+                                } else {
+                                    RallySessionManager.currentOrigin()?.let { (la, lo) ->
+                                        onResult(la, lo)
+                                    } ?: onUnavailable("No GPS fix yet — try outside or tap Refresh")
+                                }
+                            }
+                            .addOnFailureListener {
+                                RallySessionManager.currentOrigin()?.let { (la, lo) ->
+                                    onResult(la, lo)
+                                } ?: onUnavailable("GPS unavailable")
+                            }
+                    }
+                }
+                .addOnFailureListener {
+                    RallySessionManager.currentOrigin()?.let { (la, lo) ->
+                        onResult(la, lo)
+                    } ?: onUnavailable("GPS unavailable")
+                }
+        }.onFailure {
+            RallySessionManager.currentOrigin()?.let { (la, lo) ->
+                onResult(la, lo)
+            } ?: onUnavailable("GPS unavailable")
+        }
+    }
+
     private fun startLocationService() {
         val intent = Intent(this, RallyLocationService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -240,8 +315,11 @@ private fun RoadbookCockpitApp(
     ui: RallyUiState,
     onImportGpx: () -> Unit,
     onToggleLiveGps: () -> Unit,
+    onRequestGps: ((Double, Double) -> Unit, (String) -> Unit) -> Unit,
+    onEnsureLocationService: () -> Unit,
 ) {
     var showLibrary by remember { mutableStateOf(false) }
+    var showRoute by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var mapExpanded by remember { mutableStateOf(false) }
     val isLandscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
@@ -278,6 +356,7 @@ private fun RoadbookCockpitApp(
             }
             Spacer(Modifier.weight(1f))
             SmallTopButton("GPX", onClick = onImportGpx)
+            SmallTopButton("Route") { showRoute = true }
             SmallTopButton("Lib") { showLibrary = true }
             SmallTopButton(
                 label = if (snap?.mode == DriveMode.LIVE_GPS) "GPS" else "SIM",
@@ -296,7 +375,7 @@ private fun RoadbookCockpitApp(
             Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                    Text("Parsing GPX & enriching with Overpass OSM…", fontSize = 13.sp)
+                    Text(ui.loadingMessage, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -332,6 +411,9 @@ private fun RoadbookCockpitApp(
                     )
                     Button(onClick = onImportGpx) {
                         Text("Import GPX Track")
+                    }
+                    OutlinedButton(onClick = { showRoute = true }) {
+                        Text("Auto-Route to Destination")
                     }
                 }
             }
@@ -406,6 +488,24 @@ private fun RoadbookCockpitApp(
             onImport = {
                 showLibrary = false
                 onImportGpx()
+            },
+        )
+    }
+    if (showRoute) {
+        AutoRouteDialog(
+            ui = ui,
+            onDismiss = { showRoute = false },
+            onRequestGps = onRequestGps,
+            onStartRoute = { originLat, originLon, dest, profile ->
+                onEnsureLocationService()
+                RallySessionManager.planAndLoadRoute(
+                    originLat = originLat,
+                    originLon = originLon,
+                    dest = dest,
+                    profile = profile,
+                    switchToLiveGps = true,
+                )
+                showRoute = false
             },
         )
     }
@@ -1262,6 +1362,209 @@ private fun SettingsDialog(
         },
         confirmButton = {
             Button(onClick = onDismiss) { Text("Done") }
+        },
+    )
+}
+
+@Composable
+private fun AutoRouteDialog(
+    ui: RallyUiState,
+    onDismiss: () -> Unit,
+    onRequestGps: ((Double, Double) -> Unit, (String) -> Unit) -> Unit,
+    onStartRoute: (Double, Double, DestinationCandidate, RouteProfile) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var origin by remember { mutableStateOf(RallySessionManager.currentOrigin()) }
+    var gpsStatus by remember { mutableStateOf(if (origin != null) "" else "Acquiring GPS…") }
+    var profile by remember { mutableStateOf(RouteProfile.ENDURO_TRAIL) }
+    var query by remember { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
+    var searchError by remember { mutableStateOf<String?>(null) }
+    var results by remember { mutableStateOf<List<DestinationCandidate>>(emptyList()) }
+
+    val refreshGps = {
+        gpsStatus = "Acquiring GPS…"
+        onRequestGps(
+            { lat, lon ->
+                origin = lat to lon
+                gpsStatus = ""
+            },
+            { msg -> gpsStatus = msg },
+        )
+    }
+
+    LaunchedEffect(Unit) {
+        refreshGps()
+    }
+
+    val runSearch = {
+        val q = query.trim()
+        if (q.isNotEmpty()) {
+            searching = true
+            searchError = null
+            scope.launch {
+                runCatching {
+                    RallySessionManager.searchDestinations(q, origin?.first, origin?.second)
+                }.onSuccess { found ->
+                    results = found
+                    if (found.isEmpty()) searchError = "No destinations found for \"$q\""
+                    searching = false
+                }.onFailure { exc ->
+                    searchError = exc.message ?: "Search failed"
+                    searching = false
+                }
+            }
+        }
+    }
+
+    val coordCandidate = remember(query) { RoutePlanner.parseCoordinatesOrNull(query) }
+    val displayList = if (results.isNotEmpty() || query.isNotBlank()) results else ui.recentDestinations
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Auto-Route from Current GPS", fontWeight = FontWeight.Black) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Origin readout + refresh
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0x14003EB3))
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = origin?.let {
+                            String.format(Locale.US, "GPS: %.4f, %.4f", it.first, it.second)
+                        } ?: gpsStatus,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = refreshGps) {
+                        Text("Refresh", fontSize = 11.sp, fontWeight = FontWeight.Black)
+                    }
+                }
+
+                // 4 Routing Profile Chips (2x2 grid for glove-friendly tapping)
+                Text("Profile", fontWeight = FontWeight.Black, fontSize = 12.sp)
+                RouteProfile.entries.chunked(2).forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        pair.forEach { p ->
+                            val selected = p == profile
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (selected) TrackBlue else Color.White)
+                                    .border(
+                                        width = if (selected) 0.dp else 1.5.dp,
+                                        color = if (selected) TrackBlue else Color.Black,
+                                        shape = RoundedCornerShape(6.dp),
+                                    )
+                                    .clickable { profile = p }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = p.label,
+                                    color = if (selected) Color.White else Color.Black,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Black,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Destination search input
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = {
+                        query = it
+                        searchError = null
+                    },
+                    label = { Text("Place, pass, or lat, lon") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Button(
+                        onClick = runSearch,
+                        enabled = !searching && query.isNotBlank(),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(if (searching) "Searching…" else "Search")
+                    }
+                    if (coordCandidate != null && origin != null) {
+                        OutlinedButton(
+                            onClick = {
+                                onStartRoute(origin!!.first, origin!!.second, coordCandidate, profile)
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Go Direct")
+                        }
+                    }
+                }
+
+                searchError?.let {
+                    Text(it, color = DangerRed, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+
+                if (displayList.isNotEmpty()) {
+                    Text(
+                        if (results.isEmpty() && query.isBlank()) "Recent Destinations" else "Select Destination",
+                        fontWeight = FontWeight.Black,
+                        fontSize = 12.sp,
+                    )
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        items(displayList) { dest ->
+                            val start = origin
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color.White)
+                                    .border(1.2.dp, Color.Black, RoundedCornerShape(6.dp))
+                                    .clickable(enabled = start != null) {
+                                        if (start != null) {
+                                            onStartRoute(start.first, start.second, dest, profile)
+                                        }
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(dest.shortName, color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                                    Text(dest.displayName, color = Color(0xFF222222), fontSize = 10.sp, maxLines = 1)
+                                }
+                                dest.distanceKm?.let {
+                                    Text(
+                                        "${formatEuropeanKm(it)} km",
+                                        color = TrackBlue,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Black,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
         },
     )
 }

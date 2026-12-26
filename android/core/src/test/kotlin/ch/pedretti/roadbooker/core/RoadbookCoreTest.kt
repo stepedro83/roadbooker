@@ -195,4 +195,49 @@ class RoadbookCoreTest {
         """.trimIndent().toByteArray(Charsets.UTF_8)
         GpxParser.parse(malicious, "doctype.gpx")
     }
+
+    @Test
+    fun routePlannerDecodesValhallaOsrmNominatimAndDirectCapRoundTrip() {
+        // Coordinates parsing
+        val c1 = RoutePlanner.parseCoordinatesOrNull("46.0130, 8.9080")
+        assertNotNull(c1)
+        assertEquals(46.013, c1!!.lat, 1e-4)
+        assertEquals(8.908, c1.lon, 1e-4)
+        assertEquals(null, RoutePlanner.parseCoordinatesOrNull("Lugano"))
+
+        // Nominatim JSON
+        val nomJson = """[{"lat":"46.0040","lon":"8.9510","name":"Lugano","display_name":"Lugano, Ticino, Switzerland"}]"""
+        val cands = RoutePlanner.parseNominatimJson(nomJson, 46.013, 8.908)
+        assertEquals(1, cands.size)
+        assertEquals("Lugano", cands[0].shortName)
+        assertTrue((cands[0].distanceKm ?: 0.0) > 2.0)
+
+        // Polyline6 decode (real Valhalla snippet from Bioggio -> Lugano)
+        val polyPts = RoutePlanner.decodePolyline6("iilwvAqxu~OmBpB{AtAmErDwEnE")
+        assertTrue(polyPts.size >= 4)
+        assertEquals(46.013, polyPts[0].lat, 0.01)
+        assertEquals(8.908, polyPts[0].lon, 0.01)
+
+        // Valhalla JSON parse
+        val valJson = """{"trip":{"summary":{"length":6.48},"legs":[{"shape":"iilwvAqxu~OmBpB{AtAmErDwEnE"}]}}"""
+        val valRoute = RoutePlanner.parseValhallaJson(valJson, RouteProfile.ENDURO_TRAIL, cands[0])
+        assertEquals(6.48, valRoute.distanceKm, 1e-2)
+        assertEquals("Valhalla", valRoute.provider)
+
+        // OSRM JSON parse
+        val osrmJson = """{"code":"Ok","routes":[{"distance":6954.2,"geometry":{"coordinates":[[8.908,46.013],[8.920,46.010],[8.951,46.004]]}}]}"""
+        val osrmRoute = RoutePlanner.parseOsrmJson(osrmJson, RouteProfile.FAST_ROAD, cands[0])
+        assertEquals(3, osrmRoute.points.size)
+        assertEquals(6.9542, osrmRoute.distanceKm, 1e-3)
+
+        // Direct CAP offline route -> GPX XML -> GpxParser round-trip
+        val direct = RoutePlanner.buildDirectCapRoute(46.013, 8.908, cands[0])
+        assertTrue(direct.points.size >= 3)
+        val gpxBytes = RoutePlanner.toGpxXml(direct)
+        val parsed = GpxParser.parse(gpxBytes, "route.gpx")
+        assertEquals(1, parsed.tracks.size)
+        assertEquals(direct.points.size, parsed.tracks[0].size)
+        assertEquals(1, parsed.waypoints.size)
+        assertEquals(WaypointType.WPE, parsed.waypoints[0].wpType)
+    }
 }

@@ -11,10 +11,14 @@ import android.media.ToneGenerator
 import android.view.KeyEvent
 import ch.pedretti.roadbooker.canvas.SlippyTileCache
 import ch.pedretti.roadbooker.core.AudioCue
+import ch.pedretti.roadbooker.core.DestinationCandidate
 import ch.pedretti.roadbooker.core.DriveMode
 import ch.pedretti.roadbooker.core.RallySimEngine
 import ch.pedretti.roadbooker.core.RallySnapshot
 import ch.pedretti.roadbooker.core.RoadbookBundle
+import ch.pedretti.roadbooker.core.RoutePlanner
+import ch.pedretti.roadbooker.core.RoutePlannerClient
+import ch.pedretti.roadbooker.core.RouteProfile
 import ch.pedretti.roadbooker.data.RoadbookRepository
 import ch.pedretti.roadbooker.data.StoredRoadbook
 import kotlinx.coroutines.CoroutineScope
@@ -27,6 +31,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 data class RallyUiState(
     val activeId: String? = null,
@@ -34,17 +41,23 @@ data class RallyUiState(
     val snapshot: RallySnapshot? = null,
     val library: List<StoredRoadbook> = emptyList(),
     val loading: Boolean = false,
+    val loadingMessage: String = "Parsing GPX & enriching with Overpass OSM…",
     val error: String? = null,
     val showMap: Boolean = false,
     val nightMode: Boolean = false,
     val keepScreenOn: Boolean = true,
     val lastHardwareKeyLabel: String? = null,
+    val lastGpsLat: Double? = null,
+    val lastGpsLon: Double? = null,
+    val recentDestinations: List<DestinationCandidate> = emptyList(),
     val timeScale: Double = 1.0,
 )
 
 object RallySessionManager : SensorEventListener {
     private const val PREFS_NAME = "roadbooker_prefs"
     private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
+    private const val KEY_RECENT_DESTINATIONS = "recent_destinations"
+    private val json = Json { ignoreUnknownKeys = true }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var prefs: SharedPreferences? = null
@@ -64,13 +77,22 @@ object RallySessionManager : SensorEventListener {
         val sp = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs = sp
         val keepOn = sp.getBoolean(KEY_KEEP_SCREEN_ON, true)
+        val recents = runCatching {
+            val raw = sp.getString(KEY_RECENT_DESTINATIONS, null)
+            if (raw.isNullOrBlank()) emptyList()
+            else json.decodeFromString<List<DestinationCandidate>>(raw)
+        }.getOrDefault(emptyList())
         SlippyTileCache.init(appCtx)
         repo = RoadbookRepository(appCtx)
         sensorManager = appCtx.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         toneGen = runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60) }.getOrNull()
 
         val list = repo!!.listRoadbooks()
-        _state.value = _state.value.copy(library = list, keepScreenOn = keepOn)
+        _state.value = _state.value.copy(
+            library = list,
+            keepScreenOn = keepOn,
+            recentDestinations = recents,
+        )
         if (list.isNotEmpty() && _state.value.bundle == null) {
             scope.launch { selectRoadbook(list.first().id, 1) }
         }
@@ -101,7 +123,11 @@ object RallySessionManager : SensorEventListener {
     fun importGpx(displayName: String, xmlBytes: ByteArray, useOsm: Boolean = true) {
         val r = repo ?: return
         scope.launch {
-            _state.value = _state.value.copy(loading = true, error = null)
+            _state.value = _state.value.copy(
+                loading = true,
+                loadingMessage = "Parsing GPX & enriching with Overpass OSM…",
+                error = null,
+            )
             runCatching { r.importGpx(displayName, xmlBytes, useOsm) }
                 .onSuccess { (id, bundle) ->
                     attachBundle(id, bundle)
@@ -109,6 +135,80 @@ object RallySessionManager : SensorEventListener {
                 }
                 .onFailure { exc ->
                     _state.value = _state.value.copy(loading = false, error = exc.message ?: "Import failed")
+                }
+        }
+    }
+
+    fun updateKnownGps(lat: Double, lon: Double) {
+        _state.value = _state.value.copy(lastGpsLat = lat, lastGpsLon = lon)
+    }
+
+    fun currentOrigin(): Pair<Double, Double>? {
+        val st = _state.value
+        val la = st.lastGpsLat
+        val lo = st.lastGpsLon
+        if (la != null && lo != null) return la to lo
+        val snap = st.snapshot
+        return if (snap != null) snap.lat to snap.lon else null
+    }
+
+    suspend fun searchDestinations(
+        query: String,
+        nearLat: Double? = null,
+        nearLon: Double? = null,
+    ): List<DestinationCandidate> = withContext(Dispatchers.IO) {
+        RoutePlannerClient.searchDestinations(query, nearLat, nearLon)
+    }
+
+    private fun saveRecentDestination(dest: DestinationCandidate) {
+        val updated = (listOf(dest.copy(distanceKm = null)) +
+            _state.value.recentDestinations.filterNot {
+                it.shortName.equals(dest.shortName, ignoreCase = true) &&
+                    kotlin.math.abs(it.lat - dest.lat) < 0.001 &&
+                    kotlin.math.abs(it.lon - dest.lon) < 0.001
+            }).take(5)
+        prefs?.edit()?.putString(KEY_RECENT_DESTINATIONS, json.encodeToString(updated))?.apply()
+        _state.value = _state.value.copy(recentDestinations = updated)
+    }
+
+    fun planAndLoadRoute(
+        originLat: Double,
+        originLon: Double,
+        dest: DestinationCandidate,
+        profile: RouteProfile = RouteProfile.ENDURO_TRAIL,
+        switchToLiveGps: Boolean = true,
+    ) {
+        val r = repo ?: return
+        scope.launch {
+            _state.value = _state.value.copy(
+                loading = true,
+                loadingMessage = "Routing (${profile.label}) to ${dest.shortName}…",
+                error = null,
+            )
+            runCatching {
+                val route = withContext(Dispatchers.IO) {
+                    RoutePlannerClient.planRoute(originLat, originLon, dest, profile)
+                }
+                val gpxBytes = RoutePlanner.toGpxXml(route)
+                _state.value = _state.value.copy(
+                    loadingMessage = "Building FIM roadbook & OSM junctions…"
+                )
+                val useOsm = profile != RouteProfile.DIRECT_CAP
+                r.importGpx("Route to ${dest.shortName}.gpx", gpxBytes, useOsm = useOsm)
+            }
+                .onSuccess { (id, bundle) ->
+                    saveRecentDestination(dest)
+                    attachBundle(id, bundle)
+                    if (switchToLiveGps) {
+                        setMode(DriveMode.LIVE_GPS)
+                    }
+                    _state.value = _state.value.copy(library = r.listRoadbooks(), loading = false)
+                }
+                .onFailure { exc ->
+                    _state.value = _state.value.copy(
+                        loading = false,
+                        error = exc.message ?: "Auto-routing failed",
+                    )
                 }
         }
     }
@@ -177,6 +277,7 @@ object RallySessionManager : SensorEventListener {
         altitudeM: Double?,
         hasBearing: Boolean,
     ) {
+        _state.value = _state.value.copy(lastGpsLat = lat, lastGpsLon = lon)
         val eng = engine ?: return
         if (eng.mode != DriveMode.LIVE_GPS) return
         val now = System.currentTimeMillis()
