@@ -240,4 +240,90 @@ class RoadbookCoreTest {
         assertEquals(1, parsed.waypoints.size)
         assertEquals(WaypointType.WPE, parsed.waypoints[0].wpType)
     }
+
+    @Test
+    fun mapLinkParserHandlesGeoGoogleNavigationMapsUrlsOsmAndApple() {
+        // 1. geo: plain coords
+        val g1 = MapLinkParser.parse("geo:45.0715,7.0531")
+        assertTrue(g1.hasCoordinates)
+        assertEquals(45.0715, g1.lat!!, 1e-4)
+        assertEquals(7.0531, g1.lon!!, 1e-4)
+
+        // 2. geo:0,0?q=lat,lon(Label)
+        val g2 = MapLinkParser.parse("geo:0,0?q=45.0715,7.0531(Colle+delle+Finestre)")
+        assertTrue(g2.hasCoordinates)
+        assertEquals(45.0715, g2.lat!!, 1e-4)
+        assertEquals(7.0531, g2.lon!!, 1e-4)
+        assertEquals("Colle delle Finestre", g2.label)
+
+        // 3. geo:0,0?q=Place (must ignore 0,0 and set query)
+        val g3 = MapLinkParser.parse("geo:0,0?q=Colle+delle+Finestre,+Torino")
+        assertFalse(g3.hasCoordinates)
+        assertEquals("Colle delle Finestre, Torino", g3.query)
+
+        // 4. google.navigation:
+        val g4 = MapLinkParser.parse("google.navigation:q=46.013,8.908&mode=d")
+        assertTrue(g4.hasCoordinates)
+        assertEquals(46.013, g4.lat!!, 1e-4)
+        assertEquals(8.908, g4.lon!!, 1e-4)
+
+        // 5. Short share text with maps.app.goo.gl
+        val g5 = MapLinkParser.parse("Colle delle Finestre\nhttps://maps.app.goo.gl/AbCdEf12345")
+        assertEquals("https://maps.app.goo.gl/AbCdEf12345", g5.shortUrlToExpand)
+        assertEquals("Colle delle Finestre", g5.label)
+
+        // 6. Consent redirect unwrap + place !3d/!4d pin preferred over @ viewport
+        val inner = "https://www.google.com/maps/place/Colle+delle+Finestre/@45.07,7.05,15z/data=!4m6!3m5!1s0x0:0x0!8m2!3d45.0715!4d7.0531"
+        val consent = "https://consent.google.com/m?continue=" + java.net.URLEncoder.encode(inner, "UTF-8")
+        val g6 = MapLinkParser.parse(consent)
+        assertTrue(g6.hasCoordinates)
+        assertEquals(45.0715, g6.lat!!, 1e-4)
+        assertEquals(7.0531, g6.lon!!, 1e-4)
+        assertEquals("Colle delle Finestre", g6.label)
+
+        // 7. Directions API v1 with destination + waypoints
+        val g7 = MapLinkParser.parse("https://www.google.com/maps/dir/?api=1&destination=45.07,7.05&waypoints=45.05,7.01|45.06,7.03")
+        assertTrue(g7.hasCoordinates)
+        assertEquals(45.07, g7.lat!!, 1e-4)
+        assertEquals(7.05, g7.lon!!, 1e-4)
+        assertEquals(2, g7.waypoints.size)
+        assertEquals(45.05, g7.waypoints[0].first, 1e-4)
+        assertEquals(7.03, g7.waypoints[1].second, 1e-4)
+
+        // 8. Directions path-based with !1d=lon !2d=lat
+        val g8 = MapLinkParser.parse(
+            "https://www.google.com/maps/dir/Torino/Susa/Colle+delle+Finestre/@45.07,7.05,11z/data=!4m14!4m13!1m2!1d7.68!2d45.07!1m2!1d7.05!2d45.13!1m2!1d7.053!2d45.0715"
+        )
+        assertTrue(g8.hasCoordinates)
+        assertEquals(45.0715, g8.lat!!, 1e-4)
+        assertEquals(7.053, g8.lon!!, 1e-4)
+        assertEquals("Colle delle Finestre", g8.label)
+        assertEquals(1, g8.waypoints.size)
+        assertEquals(45.13, g8.waypoints[0].first, 1e-4)
+        assertEquals(7.05, g8.waypoints[0].second, 1e-4)
+
+        // 9. OSM & Apple Maps
+        val g9 = MapLinkParser.parse("https://www.openstreetmap.org/?mlat=46.0040&mlon=8.9510#map=15/46.0040/8.9510")
+        assertTrue(g9.hasCoordinates)
+        assertEquals(46.0040, g9.lat!!, 1e-4)
+        assertEquals(8.9510, g9.lon!!, 1e-4)
+
+        val g10 = MapLinkParser.parse("https://maps.apple.com/?ll=45.9,8.9&q=Monte+Generoso")
+        assertTrue(g10.hasCoordinates)
+        assertEquals(45.9, g10.lat!!, 1e-4)
+        assertEquals(8.9, g10.lon!!, 1e-4)
+        assertEquals("Monte Generoso", g10.label)
+    }
+
+    @Test
+    fun directCapRouteSupportsIntermediateWaypoints() {
+        val dest = DestinationCandidate("End", "End Point", 45.08, 7.08)
+        val via = listOf(45.04 to 7.04)
+        val route = RoutePlanner.buildDirectCapRoute(45.00, 7.00, dest, viaWaypoints = via)
+        assertTrue(route.points.size >= 3)
+        assertEquals(45.00, route.points.first().lat, 1e-5)
+        assertEquals(45.08, route.points.last().lat, 1e-5)
+        val hasVia = route.points.any { kotlin.math.abs(it.lat - 45.04) < 0.005 && kotlin.math.abs(it.lon - 7.04) < 0.005 }
+        assertTrue(hasVia)
+    }
 }

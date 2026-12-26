@@ -92,5 +92,6 @@
     <string name="car_search_empty">Ort, Pass oder Lat, Lon suchen</string>
     <string name="car_search_no_results">Keine Ziele gefunden</string>
     <string name="car_routing_toast">Route nach %1$s…</string>
+    <string name="car_import_nav_toast">Ziel wird ins Roadbook importiert…</string>
     <string name="car_waiting_gps">Warte auf GPS-Signal vom Handy</string>
 </resources>

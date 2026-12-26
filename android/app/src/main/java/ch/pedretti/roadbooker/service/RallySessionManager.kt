@@ -57,6 +57,7 @@ data class RallyUiState(
     val lastGpsLat: Double? = null,
     val lastGpsLon: Double? = null,
     val recentDestinations: List<DestinationCandidate> = emptyList(),
+    val lastRouteProfile: RouteProfile = RouteProfile.ENDURO_TRAIL,
     val timeScale: Double = 1.0,
 )
 
@@ -65,6 +66,7 @@ object RallySessionManager : SensorEventListener {
     private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
     private const val KEY_WHEEL_CONTROLS = "wheel_controls_enabled"
     private const val KEY_RECENT_DESTINATIONS = "recent_destinations"
+    private const val KEY_ROUTE_PROFILE = "last_route_profile"
     private val json = Json { ignoreUnknownKeys = true }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -93,6 +95,10 @@ object RallySessionManager : SensorEventListener {
             if (raw.isNullOrBlank()) emptyList()
             else json.decodeFromString<List<DestinationCandidate>>(raw)
         }.getOrDefault(emptyList())
+        val savedProfile = runCatching {
+            val name = sp.getString(KEY_ROUTE_PROFILE, null)
+            if (name.isNullOrBlank()) RouteProfile.ENDURO_TRAIL else RouteProfile.valueOf(name)
+        }.getOrDefault(RouteProfile.ENDURO_TRAIL)
         SlippyTileCache.init(appCtx)
         repo = RoadbookRepository(appCtx)
         sensorManager = appCtx.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
@@ -112,6 +118,7 @@ object RallySessionManager : SensorEventListener {
             keepScreenOn = keepOn,
             wheelControlsEnabled = wheelOn,
             recentDestinations = recents,
+            lastRouteProfile = savedProfile,
         )
         if (wheelOn) {
             mediaButtonController?.enable()
@@ -195,14 +202,21 @@ object RallySessionManager : SensorEventListener {
         _state.value = _state.value.copy(recentDestinations = updated)
     }
 
+    fun setLastRouteProfile(profile: RouteProfile) {
+        prefs?.edit()?.putString(KEY_ROUTE_PROFILE, profile.name)?.apply()
+        _state.value = _state.value.copy(lastRouteProfile = profile)
+    }
+
     fun planAndLoadRoute(
         originLat: Double,
         originLon: Double,
         dest: DestinationCandidate,
-        profile: RouteProfile = RouteProfile.ENDURO_TRAIL,
+        profile: RouteProfile = _state.value.lastRouteProfile,
         switchToLiveGps: Boolean = true,
+        viaWaypoints: List<Pair<Double, Double>> = emptyList(),
     ) {
         val r = repo ?: return
+        setLastRouteProfile(profile)
         scope.launch {
             _state.value = _state.value.copy(
                 loading = true,
@@ -211,7 +225,7 @@ object RallySessionManager : SensorEventListener {
             )
             runCatching {
                 val route = withContext(Dispatchers.IO) {
-                    RoutePlannerClient.planRoute(originLat, originLon, dest, profile)
+                    RoutePlannerClient.planRoute(originLat, originLon, dest, profile, viaWaypoints)
                 }
                 val gpxBytes = RoutePlanner.toGpxXml(route)
                 _state.value = _state.value.copy(
@@ -232,6 +246,63 @@ object RallySessionManager : SensorEventListener {
                     _state.value = _state.value.copy(
                         loading = false,
                         error = exc.message ?: "Auto-routing failed",
+                    )
+                }
+        }
+    }
+
+    fun importNavigationTarget(
+        rawInput: String,
+        originLat: Double,
+        originLon: Double,
+        profile: RouteProfile = _state.value.lastRouteProfile,
+        switchToLiveGps: Boolean = true,
+    ) {
+        val r = repo ?: return
+        setLastRouteProfile(profile)
+        scope.launch {
+            _state.value = _state.value.copy(
+                loading = true,
+                loadingMessage = "Resolving shared destination…",
+                error = null,
+            )
+            runCatching {
+                val resolved = withContext(Dispatchers.IO) {
+                    RoutePlannerClient.resolveNavigationTarget(rawInput, originLat, originLon)
+                }
+                _state.value = _state.value.copy(
+                    loadingMessage = "Routing (${profile.label}) to ${resolved.destination.shortName}…"
+                )
+                val route = withContext(Dispatchers.IO) {
+                    RoutePlannerClient.planRoute(
+                        originLat,
+                        originLon,
+                        resolved.destination,
+                        profile,
+                        resolved.waypoints,
+                    )
+                }
+                val gpxBytes = RoutePlanner.toGpxXml(route)
+                _state.value = _state.value.copy(
+                    loadingMessage = "Building FIM roadbook & OSM junctions…"
+                )
+                val useOsm = profile != RouteProfile.DIRECT_CAP
+                val imported = r.importGpx("Route to ${resolved.destination.shortName}.gpx", gpxBytes, useOsm = useOsm)
+                resolved.destination to imported
+            }
+                .onSuccess { (dest, imported) ->
+                    val (id, bundle) = imported
+                    saveRecentDestination(dest)
+                    attachBundle(id, bundle)
+                    if (switchToLiveGps) {
+                        setMode(DriveMode.LIVE_GPS)
+                    }
+                    _state.value = _state.value.copy(library = r.listRoadbooks(), loading = false)
+                }
+                .onFailure { exc ->
+                    _state.value = _state.value.copy(
+                        loading = false,
+                        error = exc.message ?: "Could not import shared destination",
                     )
                 }
         }

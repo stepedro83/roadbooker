@@ -33,6 +33,11 @@ data class DestinationCandidate(
     val distanceKm: Double? = null,
 )
 
+data class ResolvedNavigationRequest(
+    val destination: DestinationCandidate,
+    val waypoints: List<Pair<Double, Double>> = emptyList(),
+)
+
 data class PlannedRoute(
     val title: String,
     val profile: RouteProfile,
@@ -200,21 +205,37 @@ object RoutePlanner {
         originLat: Double,
         originLon: Double,
         dest: DestinationCandidate,
+        viaWaypoints: List<Pair<Double, Double>> = emptyList(),
     ): PlannedRoute {
-        val distKm = haversineKm(originLat, originLon, dest.lat, dest.lon)
-        val steps = max(2, ceil(distKm / 0.2).toInt().coerceAtMost(250))
-        val pts = (0..steps).map { i ->
-            val t = i.toDouble() / steps.toDouble()
-            RawPoint(
-                lat = originLat + (dest.lat - originLat) * t,
-                lon = originLon + (dest.lon - originLon) * t,
-            )
+        val stops = buildList {
+            add(originLat to originLon)
+            addAll(viaWaypoints)
+            add(dest.lat to dest.lon)
+        }
+        val pts = mutableListOf<RawPoint>()
+        var totalKm = 0.0
+        for (s in 0 until stops.size - 1) {
+            val (aLat, aLon) = stops[s]
+            val (bLat, bLon) = stops[s + 1]
+            val segKm = haversineKm(aLat, aLon, bLat, bLon)
+            totalKm += segKm
+            val steps = max(1, ceil(segKm / 0.2).toInt().coerceAtMost(250))
+            val startI = if (s == 0) 0 else 1
+            for (i in startI..steps) {
+                val t = i.toDouble() / steps.toDouble()
+                pts.add(
+                    RawPoint(
+                        lat = aLat + (bLat - aLat) * t,
+                        lon = aLon + (bLon - aLon) * t,
+                    )
+                )
+            }
         }
         return PlannedRoute(
             title = "Direct CAP to ${dest.shortName}",
             profile = RouteProfile.DIRECT_CAP,
             provider = "Direct CAP (offline)",
-            distanceKm = distKm,
+            distanceKm = totalKm,
             points = pts,
             destination = dest,
         )
@@ -295,51 +316,204 @@ object RoutePlannerClient {
         return RoutePlanner.parseNominatimJson(body, nearLat, nearLon)
     }
 
+    fun expandShortMapUrl(shortUrl: String): String {
+        var current = MapLinkParser.unwrapConsentUrl(shortUrl.trim())
+        val htmlUrlRegex = Regex("""https://(?:www\.)?google\.[a-z.]+/maps/(?:place|dir|search)/[^\s"'<>]+""")
+        val htmlPinRegex = Regex("""!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)""")
+        val htmlCenterRegex = Regex("""center=(-?\d+(?:\.\d+)?)(?:%2C|,)(-?\d+(?:\.\d+)?)""")
+        val htmlTitleRegex = Regex("""<meta\s+property=["']og:title["']\s+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+
+        repeat(8) {
+            val uri = runCatching { URI(current) }.getOrNull() ?: return current
+            val scheme = uri.scheme?.lowercase() ?: return current
+            val host = uri.host?.lowercase() ?: return current
+            if ((scheme != "http" && scheme != "https") || !MapLinkParser.isAllowedRedirectHost(host)) {
+                return current
+            }
+            val conn = (uri.toURL().openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = false
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = READ_TIMEOUT_MS
+                setRequestProperty("User-Agent", USER_AGENT)
+                setRequestProperty("Accept", "text/html,application/xhtml+xml,*/*")
+            }
+            try {
+                val code = conn.responseCode
+                if (code in listOf(301, 302, 303, 307, 308)) {
+                    val loc = conn.getHeaderField("Location")?.trim()?.takeIf { it.isNotEmpty() } ?: return current
+                    val nextRaw = runCatching { uri.resolve(loc).toString() }.getOrDefault(loc)
+                    val next = MapLinkParser.unwrapConsentUrl(nextRaw)
+                    val parsedNext = MapLinkParser.parse(next)
+                    current = next
+                    if (parsedNext.shortUrlToExpand == null &&
+                        (parsedNext.hasCoordinates || next.contains("/maps/place/") || next.contains("/maps/dir/"))
+                    ) {
+                        val nextUri = runCatching { URI(next) }.getOrNull()
+                        val nextHost = nextUri?.host?.lowercase().orEmpty()
+                        if (!nextHost.startsWith("consent.google.") && parsedNext.hasCoordinates) {
+                            return next
+                        }
+                    }
+                } else {
+                    val parsedNow = MapLinkParser.parse(current)
+                    if (parsedNow.hasCoordinates) return current
+                    if (code in 200..299) {
+                        val buf = CharArray(32_768)
+                        val len = conn.inputStream?.let { stream ->
+                            InputStreamReader(stream, Charsets.UTF_8).use { r ->
+                                var total = 0
+                                while (total < buf.size) {
+                                    val n = r.read(buf, total, buf.size - total)
+                                    if (n <= 0) break
+                                    total += n
+                                }
+                                total
+                            }
+                        } ?: 0
+                        if (len > 0) {
+                            val html = String(buf, 0, len)
+                            htmlUrlRegex.find(html)?.value?.let { found ->
+                                val unescaped = found.replace("&amp;", "&")
+                                if (MapLinkParser.parse(unescaped).hasCoordinates) return unescaped
+                            }
+                            val title = htmlTitleRegex.find(html)?.groupValues?.get(1)
+                                ?.replace("&amp;", "&")
+                                ?.substringBefore(" - Google Maps")
+                                ?.trim()
+                                ?.takeIf { it.isNotBlank() }
+                            htmlPinRegex.find(html)?.let { m ->
+                                val lat = m.groupValues[1]
+                                val lon = m.groupValues[2]
+                                val labelPart = title?.let { "${URLEncoder.encode(it, "UTF-8")}/" }.orEmpty()
+                                return "https://www.google.com/maps/place/${labelPart}@$lat,${lon},15z/data=!3d$lat!4d$lon"
+                            }
+                            htmlCenterRegex.find(html)?.let { m ->
+                                val lat = m.groupValues[1]
+                                val lon = m.groupValues[2]
+                                return if (title != null) {
+                                    "https://www.google.com/maps/search/?api=1&query=$lat,$lon"
+                                } else {
+                                    "https://www.google.com/maps/?q=$lat,$lon"
+                                }
+                            }
+                        }
+                    }
+                    return current
+                }
+            } finally {
+                conn.disconnect()
+            }
+        }
+        return current
+    }
+
+    fun resolveNavigationTarget(
+        rawInput: String,
+        originLat: Double? = null,
+        originLon: Double? = null,
+    ): ResolvedNavigationRequest {
+        var parsed = MapLinkParser.parse(rawInput)
+        val fallbackLabel = parsed.label
+        if (parsed.shortUrlToExpand != null) {
+            val expanded = expandShortMapUrl(parsed.shortUrlToExpand)
+            val reparsed = MapLinkParser.parse(expanded)
+            parsed = if (reparsed.label == null && fallbackLabel != null) {
+                reparsed.copy(label = fallbackLabel)
+            } else {
+                reparsed
+            }
+        }
+
+        if (parsed.hasCoordinates) {
+            val lat = parsed.lat!!
+            val lon = parsed.lon!!
+            val coordLabel = String.format(Locale.US, "%.4f, %.4f", lat, lon)
+            val name = parsed.label?.trim()?.ifBlank { null } ?: coordLabel
+            val dist = if (originLat != null && originLon != null) {
+                haversineKm(originLat, originLon, lat, lon)
+            } else {
+                null
+            }
+            return ResolvedNavigationRequest(
+                destination = DestinationCandidate(
+                    shortName = name,
+                    displayName = if (name == coordLabel) "Coordinates ($coordLabel)" else "$name ($coordLabel)",
+                    lat = lat,
+                    lon = lon,
+                    distanceKm = dist,
+                ),
+                waypoints = parsed.waypoints,
+            )
+        }
+
+        val query = parsed.query?.trim()?.takeIf { it.isNotEmpty() }
+            ?: throw IllegalArgumentException("No destination found in shared link")
+        val found = searchDestinations(query, originLat, originLon).firstOrNull()
+            ?: throw IllegalArgumentException("Destination not found: $query")
+        return ResolvedNavigationRequest(destination = found, waypoints = parsed.waypoints)
+    }
+
     fun planRoute(
         originLat: Double,
         originLon: Double,
         dest: DestinationCandidate,
         profile: RouteProfile,
+        viaWaypoints: List<Pair<Double, Double>> = emptyList(),
     ): PlannedRoute {
         if (profile == RouteProfile.DIRECT_CAP) {
-            return RoutePlanner.buildDirectCapRoute(originLat, originLon, dest)
+            return RoutePlanner.buildDirectCapRoute(originLat, originLon, dest, viaWaypoints)
         }
         val errors = mutableListOf<String>()
         when (profile) {
             RouteProfile.ENDURO_TRAIL -> {
-                runCatching { fetchValhalla(originLat, originLon, dest, profile, "motorcycle", 0.0, 1.0, 1.0) }
+                runCatching { fetchValhalla(originLat, originLon, dest, profile, "motorcycle", 0.0, 1.0, 1.0, viaWaypoints) }
                     .onSuccess { return it }
                     .onFailure { errors.add("Valhalla: ${it.message}") }
                 runCatching {
+                    val coordChain = buildCoordChain(originLat, originLon, dest, viaWaypoints)
                     val url = "https://routing.openstreetmap.de/routed-bike/route/v1/driving/" +
-                        String.format(Locale.US, "%.6f,%.6f;%.6f,%.6f", originLon, originLat, dest.lon, dest.lat) +
+                        coordChain +
                         "?overview=full&geometries=geojson"
                     RoutePlanner.parseOsrmJson(httpGet(url), profile, dest, providerName = "OSRM Trail/Bike")
                 }.onSuccess { return it }
                     .onFailure { errors.add("OSRM Bike: ${it.message}") }
-                runCatching { fetchOsrmDriving(originLat, originLon, dest, profile) }
+                runCatching { fetchOsrmDriving(originLat, originLon, dest, profile, viaWaypoints) }
                     .onSuccess { return it }
                     .onFailure { errors.add("OSRM: ${it.message}") }
             }
             RouteProfile.BACKROADS -> {
-                runCatching { fetchValhalla(originLat, originLon, dest, profile, "motorcycle", 0.0, 0.3, 0.3) }
+                runCatching { fetchValhalla(originLat, originLon, dest, profile, "motorcycle", 0.0, 0.3, 0.3, viaWaypoints) }
                     .onSuccess { return it }
                     .onFailure { errors.add("Valhalla: ${it.message}") }
-                runCatching { fetchOsrmDriving(originLat, originLon, dest, profile) }
+                runCatching { fetchOsrmDriving(originLat, originLon, dest, profile, viaWaypoints) }
                     .onSuccess { return it }
                     .onFailure { errors.add("OSRM: ${it.message}") }
             }
             RouteProfile.FAST_ROAD -> {
-                runCatching { fetchOsrmDriving(originLat, originLon, dest, profile) }
+                runCatching { fetchOsrmDriving(originLat, originLon, dest, profile, viaWaypoints) }
                     .onSuccess { return it }
                     .onFailure { errors.add("OSRM: ${it.message}") }
-                runCatching { fetchValhalla(originLat, originLon, dest, profile, "auto", 1.0, 0.0, 0.0) }
+                runCatching { fetchValhalla(originLat, originLon, dest, profile, "auto", 1.0, 0.0, 0.0, viaWaypoints) }
                     .onSuccess { return it }
                     .onFailure { errors.add("Valhalla: ${it.message}") }
             }
             RouteProfile.DIRECT_CAP -> Unit
         }
         throw IllegalStateException("Routing failed (${errors.joinToString("; ")})")
+    }
+
+    private fun buildCoordChain(
+        originLat: Double,
+        originLon: Double,
+        dest: DestinationCandidate,
+        viaWaypoints: List<Pair<Double, Double>>,
+    ): String = buildList {
+        add(originLat to originLon)
+        addAll(viaWaypoints)
+        add(dest.lat to dest.lon)
+    }.joinToString(";") { (lat, lon) ->
+        String.format(Locale.US, "%.6f,%.6f", lon, lat)
     }
 
     private fun fetchValhalla(
@@ -351,22 +525,21 @@ object RoutePlannerClient {
         useHighways: Double,
         useTrails: Double,
         useTracks: Double,
+        viaWaypoints: List<Pair<Double, Double>> = emptyList(),
     ): PlannedRoute {
         val options = if (costing == "motorcycle") {
             "\"costing_options\":{\"motorcycle\":{\"use_highways\":$useHighways,\"use_trails\":$useTrails,\"use_tracks\":$useTracks,\"use_tolls\":0.0}},"
         } else {
             ""
         }
-        val payload = String.format(
-            Locale.US,
-            "{\"locations\":[{\"lat\":%.6f,\"lon\":%.6f},{\"lat\":%.6f,\"lon\":%.6f}],\"costing\":\"%s\",%s\"units\":\"kilometers\"}",
-            originLat,
-            originLon,
-            dest.lat,
-            dest.lon,
-            costing,
-            options,
-        )
+        val locationsJson = buildList {
+            add(originLat to originLon)
+            addAll(viaWaypoints)
+            add(dest.lat to dest.lon)
+        }.joinToString(",") { (lat, lon) ->
+            String.format(Locale.US, "{\"lat\":%.6f,\"lon\":%.6f}", lat, lon)
+        }
+        val payload = "{\"locations\":[$locationsJson],\"costing\":\"$costing\",${options}\"units\":\"kilometers\"}"
         val body = httpPostJson("https://valhalla1.openstreetmap.de/route", payload)
         return RoutePlanner.parseValhallaJson(body, profile, dest)
     }
@@ -376,9 +549,10 @@ object RoutePlannerClient {
         originLon: Double,
         dest: DestinationCandidate,
         profile: RouteProfile,
+        viaWaypoints: List<Pair<Double, Double>> = emptyList(),
     ): PlannedRoute {
         val url = "https://router.project-osrm.org/route/v1/driving/" +
-            String.format(Locale.US, "%.6f,%.6f;%.6f,%.6f", originLon, originLat, dest.lon, dest.lat) +
+            buildCoordChain(originLat, originLon, dest, viaWaypoints) +
             "?overview=full&geometries=geojson"
         return RoutePlanner.parseOsrmJson(httpGet(url), profile, dest, providerName = "OSRM")
     }

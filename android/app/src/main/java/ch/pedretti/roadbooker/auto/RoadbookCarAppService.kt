@@ -11,6 +11,7 @@ import androidx.car.app.CarAppService
 import androidx.car.app.CarContext
 import androidx.car.app.CarToast
 import androidx.car.app.Screen
+import androidx.car.app.ScreenManager
 import androidx.car.app.Session
 import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
@@ -75,7 +76,100 @@ class RoadbookCarAppService : CarAppService() {
     override fun onCreateSession(): Session = object : Session() {
         override fun onCreateScreen(intent: Intent): Screen {
             RallySessionManager.init(carContext)
-            return RoadbookCarScreen(carContext)
+            val screen = RoadbookCarScreen(carContext)
+            handleCarNavigateIntent(intent)
+            return screen
+        }
+
+        override fun onNewIntent(intent: Intent) {
+            super.onNewIntent(intent)
+            handleCarNavigateIntent(intent)
+        }
+
+        private fun handleCarNavigateIntent(intent: Intent?) {
+            val action = intent?.action ?: return
+            if (action != CarContext.ACTION_NAVIGATE && action != Intent.ACTION_VIEW) return
+            val rawInput = intent.dataString?.takeIf { it.isNotBlank() } ?: return
+
+            val fineOk = ContextCompat.checkSelfPermission(
+                carContext, Manifest.permission.ACCESS_FINE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+            val coarseOk = ContextCompat.checkSelfPermission(
+                carContext, Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+            if (fineOk || coarseOk) {
+                val svc = Intent(carContext, RallyLocationService::class.java)
+                runCatching {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        carContext.startForegroundService(svc)
+                    } else {
+                        carContext.startService(svc)
+                    }
+                }
+            }
+
+            val sm = carContext.getCarService(ScreenManager::class.java)
+            if (sm.stackSize > 1) {
+                sm.popToRoot()
+            }
+
+            val fallback = RallySessionManager.currentOrigin()
+            val launch = { lat: Double, lon: Double ->
+                RallySessionManager.importNavigationTarget(
+                    rawInput = rawInput,
+                    originLat = lat,
+                    originLon = lon,
+                    profile = RallySessionManager.state.value.lastRouteProfile,
+                    switchToLiveGps = true,
+                )
+                CarToast.makeText(
+                    carContext,
+                    carContext.getString(R.string.car_import_nav_toast),
+                    CarToast.LENGTH_SHORT,
+                ).show()
+            }
+
+            val fused = runCatching { LocationServices.getFusedLocationProviderClient(carContext) }.getOrNull()
+            if (fused != null && (fineOk || coarseOk)) {
+                runCatching {
+                    fused.lastLocation
+                        .addOnSuccessListener { loc ->
+                            if (loc != null) {
+                                RallySessionManager.updateKnownGps(loc.latitude, loc.longitude)
+                                launch(loc.latitude, loc.longitude)
+                            } else if (fallback != null) {
+                                launch(fallback.first, fallback.second)
+                            } else {
+                                CarToast.makeText(
+                                    carContext,
+                                    carContext.getString(R.string.car_waiting_gps),
+                                    CarToast.LENGTH_LONG,
+                                ).show()
+                            }
+                        }
+                        .addOnFailureListener {
+                            if (fallback != null) {
+                                launch(fallback.first, fallback.second)
+                            } else {
+                                CarToast.makeText(
+                                    carContext,
+                                    carContext.getString(R.string.car_waiting_gps),
+                                    CarToast.LENGTH_LONG,
+                                ).show()
+                            }
+                        }
+                }.onFailure {
+                    if (fallback != null) launch(fallback.first, fallback.second)
+                }
+            } else if (fallback != null) {
+                launch(fallback.first, fallback.second)
+            } else {
+                CarToast.makeText(
+                    carContext,
+                    carContext.getString(R.string.car_waiting_gps),
+                    CarToast.LENGTH_LONG,
+                ).show()
+            }
         }
     }
 }
@@ -519,7 +613,7 @@ class CarRouteSearchScreen(carContext: CarContext) : Screen(carContext), Default
                 originLat = lat,
                 originLon = lon,
                 dest = dest,
-                profile = RouteProfile.ENDURO_TRAIL,
+                profile = RallySessionManager.state.value.lastRouteProfile,
                 switchToLiveGps = true,
             )
             CarToast.makeText(

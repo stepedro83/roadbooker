@@ -92,5 +92,6 @@
     <string name="car_search_empty">Busca un lugar, puerto o lat, lon</string>
     <string name="car_search_no_results">No se encontraron destinos</string>
     <string name="car_routing_toast">Calculando ruta a %1$s…</string>
+    <string name="car_import_nav_toast">Importando destino al roadbook…</string>
     <string name="car_waiting_gps">Esperando señal GPS en el teléfono</string>
 </resources>

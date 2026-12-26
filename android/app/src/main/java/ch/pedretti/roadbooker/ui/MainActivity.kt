@@ -115,6 +115,8 @@ import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
+    private var pendingNavInput: String? = null
+
     private val locationPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
@@ -123,6 +125,11 @@ class MainActivity : ComponentActivity() {
         if (granted) {
             startLocationService()
             RallySessionManager.setMode(DriveMode.LIVE_GPS)
+            val queued = pendingNavInput
+            if (queued != null) {
+                pendingNavInput = null
+                handleNavigationTarget(queued)
+            }
         }
     }
 
@@ -130,7 +137,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         RallySessionManager.init(this)
-        handleIncomingGpxIntent(intent)
+        handleIncomingIntent(intent)
 
         setContent {
             val ui by RallySessionManager.state.collectAsState()
@@ -167,7 +174,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleIncomingGpxIntent(intent)
+        handleIncomingIntent(intent)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -183,16 +190,64 @@ class MainActivity : ComponentActivity() {
         return super.dispatchKeyEvent(event)
     }
 
-    private fun handleIncomingGpxIntent(intent: Intent?) {
-        val uri = when (intent?.action) {
-            Intent.ACTION_VIEW ->
-                intent.data ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
-            Intent.ACTION_SEND ->
-                IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+    private fun handleIncomingIntent(intent: Intent?) {
+        when (intent?.action) {
+            Intent.ACTION_VIEW -> {
+                val data = intent.data
+                val scheme = data?.scheme?.lowercase()
+                if (scheme in setOf("geo", "google.navigation", "http", "https")) {
+                    intent.dataString?.takeIf { it.isNotBlank() }?.let { handleNavigationTarget(it) }
+                    return
+                }
+                val uri = data ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+                uri?.let { importUri(it) }
+            }
+            Intent.ACTION_SEND -> {
+                val uri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
                     ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
-            else -> null
+                if (uri != null) {
+                    importUri(uri)
+                    return
+                }
+                val extraText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+                val extraSubject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
+                if (extraText.isNotEmpty()) {
+                    if (extraText.startsWith("<?xml", ignoreCase = true) || extraText.contains("<gpx", ignoreCase = true)) {
+                        RallySessionManager.importGpx(
+                            "shared.gpx",
+                            extraText.toByteArray(Charsets.UTF_8),
+                            useOsm = true,
+                        )
+                    } else {
+                        val combined = if (extraSubject.isNotEmpty() && !extraText.contains(extraSubject, ignoreCase = true)) {
+                            "$extraSubject\n$extraText"
+                        } else {
+                            extraText
+                        }
+                        handleNavigationTarget(combined)
+                    }
+                }
+            }
         }
-        uri?.let { importUri(it) }
+    }
+
+    private fun handleNavigationTarget(rawInput: String) {
+        fetchCurrentGps(
+            onResult = { lat, lon ->
+                val permOk = hasLocationPermission()
+                if (permOk) startLocationService()
+                RallySessionManager.importNavigationTarget(
+                    rawInput = rawInput,
+                    originLat = lat,
+                    originLon = lon,
+                    switchToLiveGps = permOk,
+                )
+            },
+            onUnavailable = { msg ->
+                pendingNavInput = rawInput
+                RallySessionManager.reportError(msg)
+            },
+        )
     }
 
     private fun importUri(uri: Uri) {
@@ -1411,7 +1466,7 @@ private fun AutoRouteDialog(
     val scope = rememberCoroutineScope()
     var origin by remember { mutableStateOf(RallySessionManager.currentOrigin()) }
     var gpsStatus by remember { mutableStateOf(if (origin != null) "" else "Acquiring GPS…") }
-    var profile by remember { mutableStateOf(RouteProfile.ENDURO_TRAIL) }
+    var profile by remember { mutableStateOf(ui.lastRouteProfile) }
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
@@ -1607,7 +1662,7 @@ private fun AutoRouteDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.btn_close)) }
         },
     )
 }
