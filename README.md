@@ -32,6 +32,9 @@ Roadbooker ships as a native **`CarAppService`** (`NAVIGATION` category, `minCar
   - Top `ActionStrip`: `▲` / `▼` manual tulip scroll · `Map` (toggles live OpenTopoMap/OSM/Satellite tiles right inside the cockpit) · `Menu` (Live GPS / Replay Sim, Play/Pause, Day/Night theme, Stage switcher).
   - Bottom `MapActionStrip`: `-0,01` · `+0,01` · `SNAP` · `RST` ICO tripmeter calibration.
 - **Native Play Store trust:** Distributed as `ch.pedretti.roadbooker` via Google Play Internal Testing so Android Auto recognizes and displays it cleanly without Developer Mode or *Unknown Sources*.
+- **HUD & instrument cluster sync:** Pushes live turn-by-turn `Trip` / `Maneuver` updates through Android Auto's `NavigationManager` so windshield HUDs and digital clusters show the active tulip maneuver, CAP, and remaining distance.
+- **Auto-Routing & Live GPS only:** Android Auto runs purely on live GNSS (no SIM clutter) with **`Route to Destination`** (`SearchTemplate` + Valhalla Enduro/Trail routing) and optional **Steering-Wheel Media Controls** (`Next/Prev` for notes or ODO, `1× Play` to toggle `NOTE ↔ ODO`, `2× Play` to `SNAP`).
+- **Multi-language:** Full UI localization in **English, Italiano, Deutsch, Français, and Español** (`locales_config.xml`).
 
 ---
 

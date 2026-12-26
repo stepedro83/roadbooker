@@ -3,4 +3,94 @@
     <string name="app_name">Roadbooker FIM</string>
     <string name="notif_channel_name">Rally Navigation</string>
     <string name="notif_channel_desc">Live GNSS tracking and tripmeter for FIM roadbooks</string>
+    <string name="notif_tracking_active">Rally GNSS tracking active</string>
+
+    <!-- Toolbar & common -->
+    <string name="btn_gpx">GPX</string>
+    <string name="btn_route">Route</string>
+    <string name="btn_lib">Lib</string>
+    <string name="btn_gps">GPS</string>
+    <string name="btn_sim">SIM</string>
+    <string name="btn_map">Map</string>
+    <string name="btn_menu">Menu</string>
+    <string name="btn_dismiss">Dismiss</string>
+    <string name="btn_close">Close</string>
+    <string name="btn_done">Done</string>
+    <string name="btn_refresh">Refresh</string>
+    <string name="btn_search">Search</string>
+    <string name="btn_searching">Searching…</string>
+    <string name="btn_go_direct">Go Direct</string>
+    <string name="btn_reset">Reset</string>
+    <string name="btn_play">Play</string>
+    <string name="btn_pause">Pause</string>
+    <string name="btn_fit">Fit</string>
+    <string name="btn_prev">▲ PREV</string>
+    <string name="btn_next">▼ NEXT</string>
+    <string name="btn_auto_on">AUTO: ON</string>
+    <string name="btn_auto_off">AUTO: OFF</string>
+    <string name="btn_auto_short">AUTO</string>
+    <string name="btn_man_short">MAN</string>
+
+    <!-- Empty welcome state -->
+    <string name="welcome_title">Self-Reliant FIM Rally Roadbook</string>
+    <string name="welcome_subtitle">Import any .gpx track or auto-route from your GPS position. Real OSM junctions and landmarks are cached offline.</string>
+    <string name="welcome_import_gpx">Import GPX Track</string>
+    <string name="welcome_auto_route">Auto-Route to Destination</string>
+    <string name="badge_osm_live">OSM LIVE</string>
+    <string name="badge_gpx_only">GPX ONLY</string>
+    <string name="car_empty_prompt">Open Roadbooker on phone to import a GPX</string>
+
+    <!-- Library dialog -->
+    <string name="lib_title">Roadbook Library &amp; Stages</string>
+    <string name="lib_stages">Stages</string>
+    <string name="lib_imported_files">Imported GPX Files</string>
+    <string name="lib_enrich_osm">Enrich Current Stage with OSM</string>
+
+    <!-- Settings dialog -->
+    <string name="settings_title">Settings &amp; Controls</string>
+    <string name="settings_keep_screen">Keep screen always on</string>
+    <string name="settings_keep_screen_desc">Prevent sleep during rally riding</string>
+    <string name="settings_night_mode">Night mode</string>
+    <string name="settings_night_mode_desc">Dark cockpit &amp; dimmed map tiles</string>
+    <string name="settings_wheel_controls">Steering wheel / Media controls</string>
+    <string name="settings_wheel_controls_desc">Uses Next/Prev/Play on Android Auto (%1$s)</string>
+    <string name="settings_controls_heading">Steering Wheel &amp; Handlebar Controls</string>
+    <string name="settings_controls_body">• Car Wheel (Media): Next/Prev = Note or ODO ±0,01 · 1× Play = NOTE↔ODO · 2× Play = SNAP · Hold = ±0,10\n• Roll UP / DOWN: Vol+/−, D-Pad ↑/↓, F1/F2, W/S, PgUp/PgDn, Btn Y/A\n• ODO −/+: D-Pad ←/→, Prev/Next Track, F3/F4, A/D, −/+ (hold for ±0,10)\n• SNAP / RST: Enter, D-Pad Center, Play/Pause, F5, C (long-press = RST), R\n• Map: M / F6 · Auto-scroll: Space / F7</string>
+    <string name="settings_last_key">Last key: %1$s</string>
+    <string name="settings_last_key_hint">Press any handlebar button to test…</string>
+
+    <!-- Auto-route dialog -->
+    <string name="route_title">Auto-Route from Current GPS</string>
+    <string name="route_acquiring_gps">Acquiring GPS…</string>
+    <string name="route_profile_label">Profile</string>
+    <string name="route_search_label">Place, pass, or lat, lon</string>
+    <string name="route_recent">Recent Destinations</string>
+    <string name="route_select">Select Destination</string>
+    <string name="route_no_results">No destinations found for \"%1$s\"</string>
+    <string name="route_search_failed">Search failed</string>
+    <string name="route_gps_needed">Grant location permission, then tap Refresh</string>
+    <string name="route_no_fix">No GPS fix yet — try outside or tap Refresh</string>
+    <string name="route_gps_unavailable">GPS unavailable</string>
+
+    <!-- Route profiles -->
+    <string name="profile_enduro">Enduro / Dirt</string>
+    <string name="profile_backroads">Scenic Moto</string>
+    <string name="profile_fast">Fast Road</string>
+    <string name="profile_direct">Direct CAP</string>
+
+    <!-- Android Auto -->
+    <string name="car_route_title">Route to Destination</string>
+    <string name="car_route_subtitle">Auto-generate Enduro/Trail roadbook from GPS</string>
+    <string name="car_wheel_on">Wheel Controls: ON (%1$s)</string>
+    <string name="car_wheel_off">Wheel Controls: OFF</string>
+    <string name="car_wheel_subtitle">Next/Prev=Note|ODO · Play=Mode · 2×=SNAP</string>
+    <string name="car_wheel_toast_on">Steering-wheel controls ON</string>
+    <string name="car_wheel_toast_off">Steering-wheel controls OFF</string>
+    <string name="car_theme_day">Switch to Day Theme</string>
+    <string name="car_theme_night">Switch to Night Theme</string>
+    <string name="car_search_hint">Destination or lat, lon</string>
+    <string name="car_search_empty">Search a place, pass, or lat, lon</string>
+    <string name="car_search_no_results">No destinations found</string>
+    <string name="car_routing_toast">Routing to %1$s…</string>
+    <string name="car_waiting_gps">Waiting for GPS fix on phone</string>
 </resources>

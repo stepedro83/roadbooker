@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Roadbooker FIM</string>
+    <string name="notif_channel_name">Navigation Rallye</string>
+    <string name="notif_channel_desc">Suivi GNSS en direct et tripmeter pour roadbooks FIM</string>
+    <string name="notif_tracking_active">Suivi GNSS rallye actif</string>
+
+    <!-- Toolbar & common -->
+    <string name="btn_gpx">GPX</string>
+    <string name="btn_route">Route</string>
+    <string name="btn_lib">Bib</string>
+    <string name="btn_gps">GPS</string>
+    <string name="btn_sim">SIM</string>
+    <string name="btn_map">Carte</string>
+    <string name="btn_menu">Menu</string>
+    <string name="btn_dismiss">Fermer</string>
+    <string name="btn_close">Fermer</string>
+    <string name="btn_done">OK</string>
+    <string name="btn_refresh">Actualiser</string>
+    <string name="btn_search">Rechercher</string>
+    <string name="btn_searching">Recherche…</string>
+    <string name="btn_go_direct">Direct</string>
+    <string name="btn_reset">Reset</string>
+    <string name="btn_play">Lire</string>
+    <string name="btn_pause">Pause</string>
+    <string name="btn_fit">Ajuster</string>
+    <string name="btn_prev">▲ PRÉC</string>
+    <string name="btn_next">▼ SUIV</string>
+    <string name="btn_auto_on">AUTO: ON</string>
+    <string name="btn_auto_off">AUTO: OFF</string>
+    <string name="btn_auto_short">AUTO</string>
+    <string name="btn_man_short">MAN</string>
+
+    <!-- Empty welcome state -->
+    <string name="welcome_title">Roadbook Rallye FIM Autonome</string>
+    <string name="welcome_subtitle">Importez un fichier .gpx ou calculez un itinéraire depuis votre GPS. Carrefours et repères OSM mis en cache hors ligne.</string>
+    <string name="welcome_import_gpx">Importer une trace GPX</string>
+    <string name="welcome_auto_route">Itinéraire vers Destination</string>
+    <string name="badge_osm_live">OSM ACTIF</string>
+    <string name="badge_gpx_only">GPX SEUL</string>
+    <string name="car_empty_prompt">Ouvrez Roadbooker sur le téléphone pour importer un GPX</string>
+
+    <!-- Library dialog -->
+    <string name="lib_title">Bibliothèque &amp; Spéciales</string>
+    <string name="lib_stages">Étapes</string>
+    <string name="lib_imported_files">Fichiers GPX importés</string>
+    <string name="lib_enrich_osm">Enrichir l\'étape avec OSM</string>
+
+    <!-- Settings dialog -->
+    <string name="settings_title">Paramètres &amp; Commandes</string>
+    <string name="settings_keep_screen">Écran toujours allumé</string>
+    <string name="settings_keep_screen_desc">Empêche la veille pendant le pilotage</string>
+    <string name="settings_night_mode">Mode nuit</string>
+    <string name="settings_night_mode_desc">Cockpit sombre &amp; cartes atténuées</string>
+    <string name="settings_wheel_controls">Commandes au volant / Média</string>
+    <string name="settings_wheel_controls_desc">Utilise Suiv/Préc/Play sur Android Auto (%1$s)</string>
+    <string name="settings_controls_heading">Commandes volant &amp; guidon</string>
+    <string name="settings_controls_body">• Volant auto (Média) : Suiv/Préc = Note ou ODO ±0,01 · 1× Play = NOTE↔ODO · 2× Play = SNAP · Maintien = ±0,10\n• Défiler HAUT / BAS : Vol+/−, D-Pad ↑/↓, F1/F2, W/S, PgUp/PgDn, Btn Y/A\n• ODO −/+ : D-Pad ←/→, Piste préc/suiv, F3/F4, A/D, −/+ (maintien ±0,10)\n• SNAP / RST : Entrée, D-Pad Centre, Play/Pause, F5, C (long = RST), R\n• Carte : M / F6 · Auto-scroll : Espace / F7</string>
+    <string name="settings_last_key">Dernière touche : %1$s</string>
+    <string name="settings_last_key_hint">Appuyez sur un bouton pour tester…</string>
+
+    <!-- Auto-route dialog -->
+    <string name="route_title">Itinéraire auto depuis GPS</string>
+    <string name="route_acquiring_gps">Acquisition GPS…</string>
+    <string name="route_profile_label">Profil</string>
+    <string name="route_search_label">Lieu, col ou lat, lon</string>
+    <string name="route_recent">Destinations récentes</string>
+    <string name="route_select">Choisir une destination</string>
+    <string name="route_no_results">Aucun résultat pour « %1$s »</string>
+    <string name="route_search_failed">Échec de la recherche</string>
+    <string name="route_gps_needed">Autorisez la localisation puis touchez Actualiser</string>
+    <string name="route_no_fix">Pas encore de signal GPS — réessayez dehors</string>
+    <string name="route_gps_unavailable">GPS indisponible</string>
+
+    <!-- Route profiles -->
+    <string name="profile_enduro">Enduro / Piste</string>
+    <string name="profile_backroads">Moto Route</string>
+    <string name="profile_fast">Rapide</string>
+    <string name="profile_direct">CAP Direct</string>
+
+    <!-- Android Auto -->
+    <string name="car_route_title">Itinéraire vers Destination</string>
+    <string name="car_route_subtitle">Générer un roadbook Enduro/Piste depuis GPS</string>
+    <string name="car_wheel_on">Commandes volant : ON (%1$s)</string>
+    <string name="car_wheel_off">Commandes volant : OFF</string>
+    <string name="car_wheel_subtitle">Suiv/Préc=Note|ODO · Play=Mode · 2×=SNAP</string>
+    <string name="car_wheel_toast_on">Commandes au volant activées</string>
+    <string name="car_wheel_toast_off">Commandes au volant désactivées</string>
+    <string name="car_theme_day">Passer au thème jour</string>
+    <string name="car_theme_night">Passer au thème nuit</string>
+    <string name="car_search_hint">Destination ou lat, lon</string>
+    <string name="car_search_empty">Cherchez un lieu, col ou lat, lon</string>
+    <string name="car_search_no_results">Aucune destination trouvée</string>
+    <string name="car_routing_toast">Calcul vers %1$s…</string>
+    <string name="car_waiting_gps">En attente du GPS sur le téléphone</string>
+</resources>

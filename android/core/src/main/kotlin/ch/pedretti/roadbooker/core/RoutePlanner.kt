@@ -9,7 +9,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
-import java.net.URL
+import java.net.URI
 import java.net.URLEncoder
 import java.util.Locale
 import kotlin.math.abs
@@ -384,7 +384,7 @@ object RoutePlannerClient {
     }
 
     private fun httpGet(urlStr: String): String {
-        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+        val conn = (URI(urlStr).toURL().openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
@@ -395,7 +395,7 @@ object RoutePlannerClient {
     }
 
     private fun httpPostJson(urlStr: String, jsonBody: String): String {
-        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+        val conn = (URI(urlStr).toURL().openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
             connectTimeout = CONNECT_TIMEOUT_MS

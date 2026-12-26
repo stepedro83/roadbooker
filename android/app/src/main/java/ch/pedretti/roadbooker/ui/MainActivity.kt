@@ -46,8 +46,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -81,12 +83,14 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import ch.pedretti.roadbooker.R
 import ch.pedretti.roadbooker.canvas.MapLayer
 import ch.pedretti.roadbooker.canvas.MapProjection
 import ch.pedretti.roadbooker.canvas.SlippyTileCache
@@ -355,16 +359,16 @@ private fun RoadbookCockpitApp(
                 )
             }
             Spacer(Modifier.weight(1f))
-            SmallTopButton("GPX", onClick = onImportGpx)
-            SmallTopButton("Route") { showRoute = true }
-            SmallTopButton("Lib") { showLibrary = true }
+            SmallTopButton(stringResource(R.string.btn_gpx), onClick = onImportGpx)
+            SmallTopButton(stringResource(R.string.btn_route)) { showRoute = true }
+            SmallTopButton(stringResource(R.string.btn_lib)) { showLibrary = true }
             SmallTopButton(
-                label = if (snap?.mode == DriveMode.LIVE_GPS) "GPS" else "SIM",
+                label = if (snap?.mode == DriveMode.LIVE_GPS) stringResource(R.string.btn_gps) else stringResource(R.string.btn_sim),
                 active = snap?.mode == DriveMode.LIVE_GPS,
                 onClick = onToggleLiveGps,
             )
             SmallTopButton(
-                label = "Map",
+                label = stringResource(R.string.btn_map),
                 active = ui.showMap,
                 onClick = { RallySessionManager.toggleMap() },
             )
@@ -389,7 +393,7 @@ private fun RoadbookCockpitApp(
             ) {
                 Text(err, color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
                 TextButton(onClick = { RallySessionManager.clearError() }) {
-                    Text("Dismiss", color = Color.White)
+                    Text(stringResource(R.string.btn_dismiss), color = Color.White)
                 }
             }
         }
@@ -403,17 +407,17 @@ private fun RoadbookCockpitApp(
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("Self-Reliant FIM Rally Roadbook", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.welcome_title), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        "Import any .gpx track. Real OSM roads, multi-branch junctions, and landmarks are fetched automatically and cached offline.",
+                        stringResource(R.string.welcome_subtitle),
                         fontSize = 14.sp,
                         color = Color.Gray,
                     )
                     Button(onClick = onImportGpx) {
-                        Text("Import GPX Track")
+                        Text(stringResource(R.string.welcome_import_gpx))
                     }
                     OutlinedButton(onClick = { showRoute = true }) {
-                        Text("Auto-Route to Destination")
+                        Text(stringResource(R.string.welcome_auto_route))
                     }
                 }
             }
@@ -529,24 +533,6 @@ private fun SmallTopButton(label: String, active: Boolean = false, onClick: () -
             .padding(horizontal = 9.dp, vertical = 5.dp),
     ) {
         Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun InstrumentPanel(
-    ui: RallyUiState,
-    bundle: RoadbookBundle,
-    snap: ch.pedretti.roadbooker.core.RallySnapshot,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        CompactInstrumentStrip(ui, bundle, snap)
-        if (ui.showMap) {
-            TrailMapView(bundle, snap, ui.nightMode, Modifier.fillMaxWidth().weight(1f))
-        }
-        if (snap.mode != DriveMode.LIVE_GPS) {
-            ReplayControlsBar(bundle, snap)
-        }
     }
 }
 
@@ -677,10 +663,10 @@ private fun ReplayControlsBar(
             ),
             modifier = Modifier.height(34.dp),
         ) {
-            Text(if (snap.running) "Pause" else "Play", fontSize = 12.sp)
+            Text(stringResource(if (snap.running) R.string.btn_pause else R.string.btn_play), fontSize = 12.sp)
         }
         OutlinedButton(onClick = { RallySessionManager.resetStage() }, modifier = Modifier.height(34.dp)) {
-            Text("Reset", fontSize = 11.sp)
+            Text(stringResource(R.string.btn_reset), fontSize = 11.sp)
         }
         Slider(
             value = if (bundle.stage.distanceKm > 0) (snap.trueKm / bundle.stage.distanceKm).toFloat().coerceIn(0f, 1f) else 0f,
@@ -821,7 +807,7 @@ private fun TrailMapView(
                 centerLat = snap.lat
                 centerLon = snap.lon
             }
-            MapOverlayButton("Fit") {
+            MapOverlayButton(stringResource(R.string.btn_fit)) {
                 followRider = false
                 val b = bundle.stage.bounds
                 centerLat = (b.minLat + b.maxLat) / 2.0
@@ -964,7 +950,7 @@ private fun LandscapeTowerControlBar(
     ) {
         TowerBarButton("▲", Modifier.weight(0.8f)) { RallySessionManager.scrollTulip(-1) }
         TowerBarButton(
-            if (snap.autoScroll) "AUTO" else "MAN",
+            stringResource(if (snap.autoScroll) R.string.btn_auto_short else R.string.btn_man_short),
             Modifier.weight(0.95f),
             active = snap.autoScroll,
         ) { RallySessionManager.toggleAutoScroll() }
@@ -1044,7 +1030,7 @@ private fun RoadbookScrollPane(
                     color = Color.Black,
                 )
                 Text(
-                    if (bundle.stage.osmAvailable) "OSM LIVE" else "GPX ONLY",
+                    stringResource(if (bundle.stage.osmAvailable) R.string.badge_osm_live else R.string.badge_gpx_only),
                     color = Color.White,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Black,
@@ -1252,13 +1238,13 @@ private fun HandlebarControlStrip(autoScroll: Boolean) {
             .padding(top = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        IcoButton("▲ PREV", Modifier.weight(1f)) { RallySessionManager.scrollTulip(-1) }
+        IcoButton(stringResource(R.string.btn_prev), Modifier.weight(1f)) { RallySessionManager.scrollTulip(-1) }
         IcoButton(
-            if (autoScroll) "AUTO: ON" else "AUTO: OFF",
+            stringResource(if (autoScroll) R.string.btn_auto_on else R.string.btn_auto_off),
             Modifier.weight(1.3f),
             primary = autoScroll,
         ) { RallySessionManager.toggleAutoScroll() }
-        IcoButton("▼ NEXT", Modifier.weight(1f)) { RallySessionManager.scrollTulip(1) }
+        IcoButton(stringResource(R.string.btn_next), Modifier.weight(1f)) { RallySessionManager.scrollTulip(1) }
     }
 }
 
@@ -1270,13 +1256,16 @@ private fun LibraryDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Roadbook Library & Stages") },
+        title = { Text(stringResource(R.string.lib_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 val activeId = ui.activeId
                 val stages = ui.bundle?.availableStages.orEmpty()
                 if (activeId != null && stages.size > 1) {
-                    Text("Stages", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text(stringResource(R.string.lib_stages), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     stages.take(10).chunked(2).forEach { pair ->
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             pair.forEach { s ->
@@ -1298,27 +1287,27 @@ private fun LibraryDialog(
                         RallySessionManager.selectRoadbook(activeId, ui.bundle.stage.index, forceRefreshOsm = true)
                         onDismiss()
                     }) {
-                        Text("Enrich Current Stage with OSM")
+                        Text(stringResource(R.string.lib_enrich_osm))
                     }
                 }
                 if (ui.library.isNotEmpty()) {
-                    Text("Imported GPX Files", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text(stringResource(R.string.lib_imported_files), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     for (item in ui.library) {
                         TextButton(onClick = {
                             RallySessionManager.selectRoadbook(item.id, 1)
                             onDismiss()
                         }) {
-                            Text("${item.displayName} (${item.stageCount} stages · ${if (item.osmEnriched) "OSM" else "GPX"})")
+                            Text("${item.displayName} (${item.stageCount} · ${if (item.osmEnriched) "OSM" else "GPX"})")
                         }
                     }
                 }
             }
         },
         confirmButton = {
-            Button(onClick = onImport) { Text("Import GPX") }
+            Button(onClick = onImport) { Text(stringResource(R.string.welcome_import_gpx)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.btn_close)) }
         },
     )
 }
@@ -1330,17 +1319,20 @@ private fun SettingsDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Settings & Controls") },
+        title = { Text(stringResource(R.string.settings_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Keep screen always on", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text("Prevent sleep during rally riding", fontSize = 11.sp, color = Color.Gray)
+                        Text(stringResource(R.string.settings_keep_screen), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(stringResource(R.string.settings_keep_screen_desc), fontSize = 11.sp, color = Color.Gray)
                     }
                     Switch(
                         checked = ui.keepScreenOn,
@@ -1353,8 +1345,8 @@ private fun SettingsDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Night mode", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text("Dark cockpit & dimmed map tiles", fontSize = 11.sp, color = Color.Gray)
+                        Text(stringResource(R.string.settings_night_mode), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(stringResource(R.string.settings_night_mode_desc), fontSize = 11.sp, color = Color.Gray)
                     }
                     Switch(
                         checked = ui.nightMode,
@@ -1367,9 +1359,9 @@ private fun SettingsDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Steering wheel / Media controls", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(stringResource(R.string.settings_wheel_controls), fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         Text(
-                            "Hijacks Next/Prev/Play on Android Auto (${ui.wheelControlMode.label})",
+                            stringResource(R.string.settings_wheel_controls_desc, ui.wheelControlMode.label),
                             fontSize = 11.sp,
                             color = Color.Gray,
                         )
@@ -1379,13 +1371,9 @@ private fun SettingsDialog(
                         onCheckedChange = { RallySessionManager.setWheelControlsEnabled(it) },
                     )
                 }
-                Text("Steering Wheel & Handlebar Controls", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text(stringResource(R.string.settings_controls_heading), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 Text(
-                    "• Car Wheel (Media): Next/Prev = Note or ODO ±0,01 · 1× Play = NOTE↔ODO · 2× Play = SNAP · Hold = ±0,10\n" +
-                        "• Roll UP / DOWN: Vol+/-, D-Pad ↑/↓, F1/F2, W/S, PgUp/PgDn, Btn Y/A\n" +
-                        "• ODO −/+: D-Pad ←/→, Prev/Next Track, F3/F4, A/D, −/+ (hold for ±0,10)\n" +
-                        "• SNAP / RST: Enter, D-Pad Center, Play/Pause, F5, C (long-press = RST), R\n" +
-                        "• Map: M / F6 · Auto-scroll: Space / F7",
+                    stringResource(R.string.settings_controls_body),
                     fontSize = 11.sp,
                     color = Color.Gray,
                 )
@@ -1397,7 +1385,10 @@ private fun SettingsDialog(
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                 ) {
                     Text(
-                        text = "Last key: ${ui.lastHardwareKeyLabel ?: "Press any handlebar button to test…"}",
+                        text = stringResource(
+                            R.string.settings_last_key,
+                            ui.lastHardwareKeyLabel ?: stringResource(R.string.settings_last_key_hint),
+                        ),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -1405,7 +1396,7 @@ private fun SettingsDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onDismiss) { Text("Done") }
+            Button(onClick = onDismiss) { Text(stringResource(R.string.btn_done)) }
         },
     )
 }
@@ -1466,7 +1457,7 @@ private fun AutoRouteDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Auto-Route from Current GPS", fontWeight = FontWeight.Black) },
+        title = { Text(stringResource(R.string.route_title), fontWeight = FontWeight.Black) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // Origin readout + refresh
@@ -1482,18 +1473,18 @@ private fun AutoRouteDialog(
                     Text(
                         text = origin?.let {
                             String.format(Locale.US, "GPS: %.4f, %.4f", it.first, it.second)
-                        } ?: gpsStatus,
+                        } ?: gpsStatus.ifBlank { stringResource(R.string.route_acquiring_gps) },
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(onClick = refreshGps) {
-                        Text("Refresh", fontSize = 11.sp, fontWeight = FontWeight.Black)
+                        Text(stringResource(R.string.btn_refresh), fontSize = 11.sp, fontWeight = FontWeight.Black)
                     }
                 }
 
                 // 4 Routing Profile Chips (2x2 grid for glove-friendly tapping)
-                Text("Profile", fontWeight = FontWeight.Black, fontSize = 12.sp)
+                Text(stringResource(R.string.route_profile_label), fontWeight = FontWeight.Black, fontSize = 12.sp)
                 RouteProfile.entries.chunked(2).forEach { pair ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1501,6 +1492,12 @@ private fun AutoRouteDialog(
                     ) {
                         pair.forEach { p ->
                             val selected = p == profile
+                            val labelRes = when (p) {
+                                RouteProfile.ENDURO_TRAIL -> R.string.profile_enduro
+                                RouteProfile.BACKROADS -> R.string.profile_backroads
+                                RouteProfile.FAST_ROAD -> R.string.profile_fast
+                                RouteProfile.DIRECT_CAP -> R.string.profile_direct
+                            }
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -1516,7 +1513,7 @@ private fun AutoRouteDialog(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    text = p.label,
+                                    text = stringResource(labelRes),
                                     color = if (selected) Color.White else Color.Black,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Black,
@@ -1534,7 +1531,7 @@ private fun AutoRouteDialog(
                         query = it
                         searchError = null
                     },
-                    label = { Text("Place, pass, or lat, lon") },
+                    label = { Text(stringResource(R.string.route_search_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -1544,7 +1541,7 @@ private fun AutoRouteDialog(
                         enabled = !searching && query.isNotBlank(),
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text(if (searching) "Searching…" else "Search")
+                        Text(stringResource(if (searching) R.string.btn_searching else R.string.btn_search))
                     }
                     if (coordCandidate != null && origin != null) {
                         OutlinedButton(
@@ -1553,7 +1550,7 @@ private fun AutoRouteDialog(
                             },
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text("Go Direct")
+                            Text(stringResource(R.string.btn_go_direct))
                         }
                     }
                 }
@@ -1564,7 +1561,9 @@ private fun AutoRouteDialog(
 
                 if (displayList.isNotEmpty()) {
                     Text(
-                        if (results.isEmpty() && query.isBlank()) "Recent Destinations" else "Select Destination",
+                        stringResource(
+                            if (results.isEmpty() && query.isBlank()) R.string.route_recent else R.string.route_select
+                        ),
                         fontWeight = FontWeight.Black,
                         fontSize = 12.sp,
                     )

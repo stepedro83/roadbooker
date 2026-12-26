@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Roadbooker FIM</string>
+    <string name="notif_channel_name">Rallye-Navigation</string>
+    <string name="notif_channel_desc">Live-GNSS-Tracking und Tripmeter für FIM-Roadbooks</string>
+    <string name="notif_tracking_active">Rallye-GNSS-Tracking aktiv</string>
+
+    <!-- Toolbar & common -->
+    <string name="btn_gpx">GPX</string>
+    <string name="btn_route">Route</string>
+    <string name="btn_lib">Bib</string>
+    <string name="btn_gps">GPS</string>
+    <string name="btn_sim">SIM</string>
+    <string name="btn_map">Karte</string>
+    <string name="btn_menu">Menü</string>
+    <string name="btn_dismiss">OK</string>
+    <string name="btn_close">Schließen</string>
+    <string name="btn_done">Fertig</string>
+    <string name="btn_refresh">Aktualisieren</string>
+    <string name="btn_search">Suchen</string>
+    <string name="btn_searching">Suche…</string>
+    <string name="btn_go_direct">Direkt</string>
+    <string name="btn_reset">Reset</string>
+    <string name="btn_play">Start</string>
+    <string name="btn_pause">Pause</string>
+    <string name="btn_fit">Einpassen</string>
+    <string name="btn_prev">▲ ZURÜCK</string>
+    <string name="btn_next">▼ WEITER</string>
+    <string name="btn_auto_on">AUTO: AN</string>
+    <string name="btn_auto_off">AUTO: AUS</string>
+    <string name="btn_auto_short">AUTO</string>
+    <string name="btn_man_short">MAN</string>
+
+    <!-- Empty welcome state -->
+    <string name="welcome_title">Autonomes FIM-Rallye-Roadbook</string>
+    <string name="welcome_subtitle">Importiere eine .gpx-Datei oder plane eine Route ab GPS. Echte OSM-Abzweigungen und Wegmarken werden offline gespeichert.</string>
+    <string name="welcome_import_gpx">GPX-Track importieren</string>
+    <string name="welcome_auto_route">Route zum Ziel planen</string>
+    <string name="badge_osm_live">OSM LIVE</string>
+    <string name="badge_gpx_only">NUR GPX</string>
+    <string name="car_empty_prompt">Roadbooker auf dem Handy öffnen, um GPX zu importieren</string>
+
+    <!-- Library dialog -->
+    <string name="lib_title">Roadbook-Bibliothek &amp; Etappen</string>
+    <string name="lib_stages">Etappen</string>
+    <string name="lib_imported_files">Importierte GPX-Dateien</string>
+    <string name="lib_enrich_osm">Aktuelle Etappe mit OSM anreichern</string>
+
+    <!-- Settings dialog -->
+    <string name="settings_title">Einstellungen &amp; Steuerung</string>
+    <string name="settings_keep_screen">Bildschirm immer an</string>
+    <string name="settings_keep_screen_desc">Ruhezustand während der Fahrt verhindern</string>
+    <string name="settings_night_mode">Nachtmodus</string>
+    <string name="settings_night_mode_desc">Dunkles Cockpit &amp; abgedunkelte Karten</string>
+    <string name="settings_wheel_controls">Lenkrad- / Medientasten</string>
+    <string name="settings_wheel_controls_desc">Nutzt Weiter/Zurück/Play in Android Auto (%1$s)</string>
+    <string name="settings_controls_heading">Lenkrad- &amp; Lenkertasten</string>
+    <string name="settings_controls_body">• Lenkrad (Media): Weiter/Zurück = Note oder ODO ±0,01 · 1× Play = NOTE↔ODO · 2× Play = SNAP · Halten = ±0,10\n• Rollen AUF / AB: Laut+/−, D-Pad ↑/↓, F1/F2, W/S, Bild↑/↓, Taste Y/A\n• ODO −/+: D-Pad ←/→, Titel zurück/weiter, F3/F4, A/D, −/+ (halten für ±0,10)\n• SNAP / RST: Enter, D-Pad Mitte, Play/Pause, F5, C (lang = RST), R\n• Karte: M / F6 · Auto-Scroll: Leertaste / F7</string>
+    <string name="settings_last_key">Letzte Taste: %1$s</string>
+    <string name="settings_last_key_hint">Taste zum Testen drücken…</string>
+
+    <!-- Auto-route dialog -->
+    <string name="route_title">Auto-Route ab aktuellem GPS</string>
+    <string name="route_acquiring_gps">GPS wird gesucht…</string>
+    <string name="route_profile_label">Profil</string>
+    <string name="route_search_label">Ort, Pass oder Lat, Lon</string>
+    <string name="route_recent">Letzte Ziele</string>
+    <string name="route_select">Ziel wählen</string>
+    <string name="route_no_results">Keine Ziele für \"%1$s\" gefunden</string>
+    <string name="route_search_failed">Suche fehlgeschlagen</string>
+    <string name="route_gps_needed">Standortberechtigung erteilen und Aktualisieren tippen</string>
+    <string name="route_no_fix">Noch kein GPS-Signal — im Freien erneut versuchen</string>
+    <string name="route_gps_unavailable">GPS nicht verfügbar</string>
+
+    <!-- Route profiles -->
+    <string name="profile_enduro">Enduro / Schotter</string>
+    <string name="profile_backroads">Landstraße</string>
+    <string name="profile_fast">Schnellste Route</string>
+    <string name="profile_direct">Direkt-CAP</string>
+
+    <!-- Android Auto -->
+    <string name="car_route_title">Route zum Ziel</string>
+    <string name="car_route_subtitle">Enduro/Trail-Roadbook ab GPS erstellen</string>
+    <string name="car_wheel_on">Lenkradtasten: AN (%1$s)</string>
+    <string name="car_wheel_off">Lenkradtasten: AUS</string>
+    <string name="car_wheel_subtitle">Weiter/Zurück=Note|ODO · Play=Modus · 2×=SNAP</string>
+    <string name="car_wheel_toast_on">Lenkradtasten aktiviert</string>
+    <string name="car_wheel_toast_off">Lenkradtasten deaktiviert</string>
+    <string name="car_theme_day">Zu Tag-Design wechseln</string>
+    <string name="car_theme_night">Zu Nacht-Design wechseln</string>
+    <string name="car_search_hint">Ziel oder Lat, Lon</string>
+    <string name="car_search_empty">Ort, Pass oder Lat, Lon suchen</string>
+    <string name="car_search_no_results">Keine Ziele gefunden</string>
+    <string name="car_routing_toast">Route nach %1$s…</string>
+    <string name="car_waiting_gps">Warte auf GPS-Signal vom Handy</string>
+</resources>

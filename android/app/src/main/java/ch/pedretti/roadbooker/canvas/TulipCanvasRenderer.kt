@@ -611,6 +611,7 @@ object TulipCanvasRenderer {
         nightMode: Boolean,
         visibleArea: Rect? = null,
         wheelModeBadge: String? = null,
+        emptyPrompt: String = "Open Roadbooker on phone to import a GPX",
     ) {
         val bg = if (nightMode) Color.rgb(10, 14, 20) else Color.WHITE
         val card = if (nightMode) Color.rgb(18, 24, 34) else Color.WHITE
@@ -632,7 +633,7 @@ object TulipCanvasRenderer {
             tp.textSize = min(safeW, safeH) * 0.06f
             tp.textAlign = Paint.Align.CENTER
             canvas.drawText(
-                "Open Roadbooker on phone to import a GPX",
+                emptyPrompt,
                 safeLeft + safeW / 2f,
                 safeTop + safeH / 2f,
                 tp,

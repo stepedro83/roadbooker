@@ -52,6 +52,10 @@ class RallyLocationService : Service() {
         }
     }
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        return START_STICKY
+    }
+
     override fun onDestroy() {
         runCatching { fusedClient.removeLocationUpdates(callback) }
         super.onDestroy()
@@ -75,7 +79,7 @@ class RallyLocationService : Service() {
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText("Rally GNSS tracking active")
+            .setContentText(getString(R.string.notif_tracking_active))
             .setOngoing(true)
             .build()
 
