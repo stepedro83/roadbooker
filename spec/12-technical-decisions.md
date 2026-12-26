@@ -1,95 +1,63 @@
 # 12 — Technical decisions
 
-High-level technical choices for roadbooker, with rationale and alternatives rejected.
+High-level technical choices for Roadbooker, with rationale and rejected alternatives.
 
-## Runtime & language
+## Dual runtime: Python + pure-Kotlin `:core`
 
-- **Python 3.11+** (venv is 3.15.2; target 3.11+ for broad availability). Pure Python, no native extensions required for core rendering.
-- **Rejected:** Python 2, or a compiled tool. The core is I/O + arithmetic; the Python speed is fine for ~10³ points.
-- **Rejected:** Node.js / Java. The repo's existing sample uses `gpxpy` (Python); keep one ecosystem.
+- **Python 3.11+** powers A5 SVG printing, digital JSON export, and the local browser simulator (`roadbooker-sim`).
+- **Pure-Kotlin `:core`** mirrors the same FIM pipeline for the Android Phone/Tablet and Android Auto app (`ch.pedretti.roadbooker`), so mobile users need zero backend server, zero account, and zero cloud dependency.
+- **Rejected:** Requiring a companion Python server for mobile/Android Auto (breaks offline trail riding and Play Store simplicity).
 
-## Dependencies (minimal, current vs planned)
+## Python dependencies
 
 | Dependency | Status | Role | Reason |
 |---|---|---|---|
-| `gpxpy` 1.6.2 | installed | GPX parsing | Library idiomatic with the repo's existing stub; no native deps |
-| `pymupdf` 1.28.2 | installed | Dev/inspection tool (PDF rendering of FIM spec) | Dev-only; not needed at runtime |
-| `osmapi` | **not installed** | OSM enrichment | Already imported in `roadbooker.py`; install before Phase 3 |
-| `pytest`, `ruff` | to add | Testing/lint | De-facto standard for pure-Python libraries |
-| `cairosvg`/`rsvg`/`wkhtmltopdf` | **optional** | SVG→PDF | Only needed if PDF export is added (Phase 4); kept optional |
+| `gpxpy >= 1.6` | installed (runtime) | GPX parsing | Idiomatic, handles namespaces & malformed XML |
+| `osmapi` | optional extra (`[osm]`) | Legacy OSM backend | Kept opt-in; Overpass API is default |
+| `pytest`, `ruff` | installed (`[dev]`) | Testing / lint | De-facto standard for Python |
+| `pymupdf` | dev-only | Spec PDF inspection | Not used at runtime |
 
-**Dependency policy:** nothing new without a recorded reason; dev tools stay dev-scoped.
+## Android & Android Auto stack
 
-## Geometry
+- **Kotlin 2.0 + Jetpack Compose + Material 3**, `minSdk = 26`, `compileSdk = 36`, `targetSdk = 36`, `buildToolsVersion = "36.0.0"`.
+- **Reproducible Docker builds:** `roadbooker/android-sdk:36` (`android/Dockerfile.builder`, `android/build.sh`) avoids local Android Studio drift.
+- **`androidx.car.app:app:1.4.0`** (`NAVIGATION` category, `minCarApiLevel = 2`) with `NavigationTemplate` surface rendering (`TulipCanvasRenderer`).
+- **Icon-only `MapActionStrip`:** `ACTIONS_CONSTRAINTS_MAP` enforces `mMaxCustomTitles = 0`; using vector drawables (`res/drawable/ic_car_*.xml`) prevents launch crashes on real head units and is locked in by `CarTemplateValidationTest`.
+- **Live-GPS-only on Android Auto:** `SIM` mode is intentionally removed on head units so driving displays stay clean and always start `RallyLocationService` (`START_STICKY`).
+- **Windshield HUD / cluster sync via `NavigationManager`:** Many vehicles hide active media info in the HUD/cluster, so `CarHudTripBuilder` pushes live `Trip`/`Maneuver`/`TravelEstimate` updates through `NavigationManager.updateTrip(...)`.
+- **Steering-wheel `MediaSession` controls:** `RallyMediaButtonController` captures `Next`/`Prev`/`Play`/`FF`/`RW` steering-wheel buttons (using a brief silent PCM focus kick) so riders adjust notes or ODO without touching the screen.
 
-- **Haversine** for point-to-point distance (spherical Earth), **bearing** via atan2 formula for heading.
-- Heading delta: normalized signed difference of bearings, in degrees, in [-180, 180].
-- **Rejected:** Vincenty/geodesic (overkill for rally roadbooks at ~5 mm accuracy); planar equirectangular (inaccurate at high latitude, rally tracks in mountainous regions).
-- **Accuracy target:** ~1 m per point, cumulative error < 0.5 % over a long track.
+## Geometry & roadbook readability
 
-## Data model & immutability
-
-- Plain dataclasses (no ORM), `float` lat/lon, `decimal`/`Decimal` not required (2-decimal display only).
-- Single-pass list processing; stable sort by `cum_km`; no mutation after normalization.
-- **Rejected:** persistence layer/DB — output is a derived document, not a stored dataset.
-
-## GPX parsing
-
-- `gpxpy` for parsing; validate + normalize in `gpx.py` (flatten tracks→segments→points, handle waypoints/routes).
-- Lenient: skip broken/invalid points (missing lat/lon), log warning, never crash on one bad row.
-- **Rejected:** regex XML parsing. gpxpy handles namespaces and malformed files.
-
-## Rendering
-
-- **Stdlib-only SVG emission** (string templates / f-strings) for the MVP: no native deps, deterministic, fully controllable.
-- A5 viewBox in mm (`width="148mm" height="210mm" viewBox="0 0 148 210"`), color-on-white per FIA/ASO 2022 (`spec/04`, `spec/13`), font-family `Arial, Helvetica, sans-serif` (Arial black = bold weights).
-- **Rejected:** matplotlib / cairo / pillow. Overkill, adds native dependency chains, and the layout is a fixed grid — strings are simpler and reproducible.
-
-## Layout
-
-- Fixed A5 grid computed in `layout.py` (`148 × 210 mm`: `7/7/8/10 mm` margins, `14 mm` header, `40/47/47 mm` columns × 5 rows × `32 mm`, `18 mm` footer — adjusted from the provisional 2015 `34 mm` / `19 mm` numbers so nothing overflows A5 bounds; see `spec/07-architecture.md`).
-- **Rejected:** HTML/CSS layout + headless browser. Native render pipeline is harder to test headlessly and adds a large dependency.
+- **Haversine + forward azimuth bearing + iterative Ramer-Douglas-Peucker.** Accurate to ~1 m/point with minimal CPU overhead.
+- **High-sunlight single-border overhaul:** Deep blue (`#003EB3`), dark muted text (`#222222`), bright yellow active highlight (`#FFF05A`), enlarged CAP/ODO typography, single-border grids, and suppressed gentle non-junction bends (`simple_turn_threshold_deg = 75°`).
+- **Elastic road snapping (`osm_snap_radius_m = 120 m`):** prevents GPS jitter from falsely flagging `OFF_TRACK`.
 
 ## OSM enrichment
 
-- `osmapi` (OSM API wrapper), bounding-box query around track extent, nearest-feature enrichment per segment (≤500 m).
-- OSM is **optional**: `--no-osm` skips; on failure the roadbook still renders with geometry-only output.
-- **Rejected:** direct Overpass API fetching — osmapi is the repo's declared dependency; use it. No ORM for OSM data.
+- **Overpass API (default)** fetches road-graph connectivity (`branch_bearings`), `maxspeed`, and 24 landmark categories in one corridor query; Android caches responses permanently on disk per track.
+- **`osmapi` kept optional** (`--osm-provider osmapi`) for compatibility with small bounding boxes.
+- **Graceful offline fallback:** on any network/API error, render geometry-only (`osm_available = False`) without crashing.
 
-## Route imagery (optional, spec/09)
+## On-device Auto-Routing & external link import
 
-- Tile fetching via **XYZ tiles** (Esri World Imagery, no API key), cached on disk (`cache/imagery/`).
-- AI vision pass via **pluggable provider** (OpenAI-compatible vision API); API key always from env var (`ROADBOOKER_AI_KEY`) — never in code.
-- Output cached by hash(track bounds + tile layer) so renders are deterministic when cached; failures degrade gracefully.
-- **Rejected:** Google/Mapbox static maps as default (API keys, cost); hard-coded image URLs (breaks offline/deterministic tests).
+- **Auto-Routing (`RoutePlanner.kt`):** Nominatim geocoding + **Valhalla** (`valhalla1.openstreetmap.de`, motorcycle costing tuned for trails/tracks vs backroads vs auto) + **OSRM** fallbacks (`routing.openstreetmap.de` bike, `router.project-osrm.org` driving) + offline **`DIRECT_CAP`** bearing interpolation. Supports intermediate waypoints and persists the user's last selected `RouteProfile`.
+- **Navigation link import (`MapLinkParser.kt`):** Pure-Kotlin parser supporting `geo:`, `google.navigation:`, Google Maps share links (`maps.app.goo.gl`, `goo.gl/maps`, `g.co`), EU `consent.google.*` unwrapping, `!3d/!4d` pin priority over `@` viewport, multi-stop `/maps/dir/` routes (`!1d=lon, !2d=lat` and API v1 `waypoints=`), OpenStreetMap, and Apple Maps, plus Android Auto voice `CarContext.ACTION_NAVIGATE`.
+- **Security:** Short-URL expansion disables automatic redirects (`instanceFollowRedirects = false`), follows at most 8 hops, and checks `MapLinkParser.isAllowedRedirectHost(host)`.
+- **Rejected:** Scraping Google Maps persistent notifications via `NotificationListenerService` (provides only the immediate next turn, no future tulips, and cannot run alongside Android Auto navigation).
 
-## CLI
+## Rendering & GPX safety
 
-- **argparse** (stdlib), subcommand-free. Thin wrapper `roadbooker.py` calling `roadbooker.cli`.
-- Exit codes: 0 success, 1 usage error, 2 bad input, 3 I/O failure (design contract).
-- **Rejected:** click/typer — heavier dependency for a single command; stdlib argparse is sufficient at this scale.
+- **Stdlib-only SVG emission** in Python (deterministic A5 `148 × 210 mm`, no native cairo/matplotlib deps).
+- **Android GPX parser safety:** Expat does not support `disallow-doctype-decl`, so `GpxParser.kt` performs explicit `<!DOCTYPE`/`<!ENTITY` rejection, installs a no-op `EntityResolver`, strips UTF-8 BOM, and queries namespace-agnostic elements (`getElementsByTagNameNS("*", ...)`).
 
-## Error handling
+## Multi-language localization
 
-- Typed exceptions (`InputError`, `OsmError`, `RenderError`); all user-facing errors are non-stack traces with a clear message.
-- **Rejected:** broad `except Exception` swallowing. Narrow, actionable handling at CLI boundary.
+- **5 Android/AA UI locales (`en`, `it`, `de`, `fr`, `es`)** declared via `android:localeConfig="@xml/locales_config"`.
+- **Roadbook notation & printable A5 SVGs remain English-only** per normative FIM/FIA regulations (`spec/04`, `spec/13`).
 
-## Determinism & testing
+## Packaging & distribution
 
-- No wall-clock / randomness in output; stable sorting; golden-file tests for rendering.
-- Test suite: `pytest` unit tests (geometry, gpx, layout, render) + golden-file comparison against known-good SVG output.
-- **Rejected:** snapshot tests with library-default output (no control); test-only mocks that hide real behavior.
-
-## Packaging
-
-- **pyproject.toml** (PEP 621), src-less layout (flat `roadbooker/` package), entry point `roadbooker` via console_scripts.
-- **Rejected:** setup.py; requirements.txt-only (no packaging metadata).
-
-## Performance
-
-- 551-point track → trivial; aim for rendering well under a second for one stage.
-- No numpy for a 1k-point arithmetic loop; only avoid per-point I/O.
-
-## Security & privacy
-
-- GPX/OSM data is public; imagery tiles are public (Esri terms apply); AI provider is the only external call that may carry track geometry — keep provider optional and configurable, document data flow.
+- Python: PEP 621 `pyproject.toml`, flat `roadbooker/` package, `roadbooker` + `roadbooker-sim` console scripts.
+- Android: Google Play Internal Testing (`ch.pedretti.roadbooker`, upload keystore outside git, automated upload via `play_release.py` and `android/build.sh play`).
+- License: GNU GPL v3.0.

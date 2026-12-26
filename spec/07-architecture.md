@@ -10,22 +10,44 @@ Use a flat `roadbooker/` package with a strict, acyclic dependency hierarchy (lo
 
 ```
 roadbooker/
-  __init__.py      # Layer 4: Public API facade (generate_roadbook, __version__)
-  cli.py           # Layer 4: argparse CLI, logging config, exit-code mapping
+  __init__.py      # Layer 4: Public API facade (generate_roadbook, render_roadbook_to_dir, __version__)
+  cli.py           # Layer 4: argparse CLI (roadbooker), logging config, exit-code mapping
+  sim.py           # Layer 4: local HTTP server & simulator API (roadbooker-sim)
+  digital.py       # Layer 3: Digital roadbook JSON bundle builder & serializer
   analysis.py      # Layer 3: Track simplification & event classification -> [RoadbookElement]
   layout.py        # Layer 3: Pagination (<=5 rows/page), 300m/400m rules, box geometry -> [RoadbookPage]
-  render.py        # Layer 3: Deterministic A5 SVG emitter -> str
-  osm.py           # Layer 2: OsmProvider protocol, osmapi adapter, graceful fallback
+  render.py        # Layer 3: Deterministic high-sunlight A5 SVG emitter -> str
+  osm.py           # Layer 2: OsmProvider protocol, OverpassProvider (default), OsmapiProvider, elastic snapping
   imagery.py       # Layer 2: (Phase 3.5, optional) Tile fetch/cache & AI vision protocol
   gpx.py           # Layer 1: gpxpy wrapper & validation -> GpxData
   geometry.py      # Layer 1: Pure spherical math, normalization, Douglas-Peucker
-  symbols.py       # Layer 1: FIM 2020 color SVG symbol primitives registry
+  symbols.py       # Layer 1: FIM 2020 color SVG symbol primitives & directional landmark registry
   models.py        # Layer 0: Frozen dataclasses & enums (stdlib only)
   config.py        # Layer 0: Frozen RoadbookConfig, LayoutMetrics, ColorPalette (stdlib only)
   errors.py        # Layer 0: Typed exception hierarchy (stdlib only)
+  web/             # Side-by-side live web simulator (index.html, dashboard.js, sim_engine.js, styles.css)
+
+android/           # Self-reliant Android Phone/Tablet & Android Auto app (ch.pedretti.roadbooker, API 26-36)
+  build.sh         # Docker build wrapper (roadbooker/android-sdk:36)
+  core/            # Pure-Kotlin domain engine (zero Android deps)
+    src/main/kotlin/ch/pedretti/roadbooker/core/
+      Models.kt, Geometry.kt, GpxParser.kt, OverpassClient.kt, OsmGraph.kt,
+      RoadbookAnalyzer.kt, RallySimEngine.kt, RoutePlanner.kt, MapLinkParser.kt
+  app/             # Jetpack Compose + Foreground Service + Android Auto CarAppService
+    src/main/java/ch/pedretti/roadbooker/
+      ui/MainActivity.kt
+      auto/RoadbookCarAppService.kt   # NavigationTemplate, CarHudTripBuilder, CarMenuScreen, CarRouteSearchScreen
+      service/RallySessionManager.kt
+      service/RallyLocationService.kt
+      service/RallyMediaButtonController.kt
+      canvas/TulipCanvasRenderer.kt
+      canvas/SlippyTileCache.kt
+      data/RoadbookRepository.kt
+    src/main/res/xml/locales_config.xml   # 5 locales: en, it, de, fr, es
+    src/test/java/ch/pedretti/roadbooker/auto/CarTemplateValidationTest.kt
 
 roadbooker.py      # Thin root wrapper: delegates to roadbooker.cli.main()
-pyproject.toml     # PEP 621 package metadata, console_scripts, pytest/ruff config
+pyproject.toml     # PEP 621 package metadata, console_scripts (roadbooker, roadbooker-sim), pytest/ruff config
 tests/
   conftest.py      # Shared synthetic fixtures & mock providers
   test_geometry.py
@@ -35,6 +57,10 @@ tests/
   test_layout.py
   test_symbols.py
   test_render.py
+  test_digital.py
+  test_imagery.py
+  test_sim.py
+  test_sim_engine.mjs
   test_cli.py
   test_golden.py
 ```
@@ -254,8 +280,8 @@ class ColorPalette:
     background: str = "#FFFFFF"
     grid_stroke: str = "#000000"
     text_primary: str = "#000000"
-    text_muted: str = "#555555"
-    track_blue: str = "#0055CC"
+    text_muted: str = "#222222"
+    track_blue: str = "#003EB3"
     distance_blue_bg: str = "#DCEBFF"
     short_green_bg: str = "#C8F5C8"
     danger_red: str = "#D40000"
@@ -274,10 +300,11 @@ class RoadbookConfig:
     use_osm: bool = True
     osm_search_radius_m: float = 500.0
     osm_bbox_margin_ratio: float = 0.25
-    simplify_tolerance_m: float = 15.0
+    simplify_tolerance_m: float = 25.0
     turn_threshold_deg: float = 25.0
+    simple_turn_threshold_deg: float = 75.0
     steep_grade_pct: float = 12.0
-    min_event_spacing_m: float = 50.0
+    min_event_spacing_m: float = 100.0
     short_distance_rule_m: float = 300.0
     single_box_max_m: float = 400.0
     marginal_start: int = 1
@@ -286,6 +313,9 @@ class RoadbookConfig:
     imagery_source: str = "esri"
     imagery_cache_dir: str = "./cache/imagery"
     ai_provider: str = "none"
+    osm_provider: str = "overpass"
+    osm_junction_radius_m: float = 50.0
+    osm_snap_radius_m: float = 120.0
     layout: LayoutMetrics = LayoutMetrics()
     colors: ColorPalette = ColorPalette()
 ```
@@ -452,14 +482,26 @@ Never emit partial/corrupted SVG files: render all pages in memory first, valida
       osm_provider: OsmProvider | None = None,
   ) -> list[Path]: ...
   ```
-- **CLI (`roadbooker/cli.py`):**
+- **CLI (`roadbooker/cli.py` & `roadbooker/sim.py`):**
   ```
-  roadbooker --gpx test/test1.gpx --out out/ [--osm | --no-osm] [--pages-per-stage N] [--debug] [--version]
+  roadbooker --gpx FILE --out DIR [--osm | --no-osm] [--osm-provider overpass|osmapi]
+             [--format svg|json] [--auto-rally-zones] [--pages-per-stage N]
+             [--imagery] [--imagery-source esri] [--imagery-cache-dir DIR]
+             [--ai-provider none|auto] [--debug] [--version]
+
+  roadbooker-sim [--gpx FILE] [--host 127.0.0.1] [--port 8765]
+                 [--osm | --no-osm] [--auto-rally-zones | --no-auto-rally-zones]
+                 [--no-browser] [--debug]
   ```
-  - `--gpx` (required): path to GPX file.
-  - `--out` (default `./out`): output directory; writes `page-1.svg`, `page-2.svg`, ...
+  - `--gpx` (required for `roadbooker`; optional for `roadbooker-sim`): path to GPX file.
+  - `--out` (default `./out`): output directory; writes `page-1.svg`, `page-2.svg`, ... or digital JSON.
   - `--osm` / `--no-osm` (boolean optional action, default `--osm`).
+  - `--osm-provider` (`overpass` default | `osmapi`).
+  - `--format` (`svg` default | `json`).
+  - `--auto-rally-zones`: synthesize rally waypoints & `DZ`/`FZ` speed zones when missing in the GPX.
   - `--pages-per-stage N` (optional int, `>= 1`; default `None` = all pages).
+  - `--imagery`, `--imagery-source`, `--imagery-cache-dir`, `--ai-provider`: optional route imagery pass (`spec/09`).
   - `--debug`: set logging level to `DEBUG` (default `INFO`).
   - `--version`: print `roadbooker <__version__>` and exit `0`.
   - `roadbooker.py` at repo root: calls `raise SystemExit(main())`.
+  - For Android Phone/Tablet & Android Auto architecture, see [`spec/14-android-and-auto.md`](14-android-and-auto.md).

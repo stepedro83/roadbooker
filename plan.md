@@ -3,12 +3,12 @@
 > **Authoritative architecture & contracts:** [spec/07-architecture.md](spec/07-architecture.md)
 > Implement tasks strictly in order (bottom-up along the dependency DAG). Do not start a task until the previous task's verification command passes.
 
-## Current Repo State (2026-12-22)
+## Current Repo State (2026-12-26)
 
-- `roadbooker.py` — legacy stub parsing `test/test1.gpx` and importing `osmapi` (not installed).
-- `test/test1.gpx` — sample track: 551 `<trkpt>` points (~5,000 XML lines, 1 Hz 2008 GPS log, 0 `<wpt>`, 0 `<rte>`).
-- `spec/` — complete specifications; `spec/07-architecture.md` defines exact module boundaries, dataclasses, algorithms, and A5 layout metrics.
-- No `pyproject.toml`, no `roadbooker/` package, no `tests/` yet.
+- **Python engine (`roadbooker/`):** Phases 0–4 completed (**102 `pytest` tests + `ruff` green**), including Overpass OSM default enrichment, elastic road snapping, multi-branch junction tulips, 24 landmark categories, high-sunlight single-border A5 SVGs (`test/golden/page-1..2.svg`), optional route imagery, and digital JSON export.
+- **Web simulator (`roadbooker/web/`, `roadbooker-sim`):** Completed (**6 `node --test` tests green**), side-by-side scrolling FIM roadbook + real OSM map evaluator with Day/Night theme, ODO drift simulation, Free Steer, and `AA 16:9` head-unit preview.
+- **Android Phone/Tablet & Android Auto app (`android/`, `ch.pedretti.roadbooker`):** Shipped **`v0.2.1` (`versionCode = 12`)** on Google Play Internal Testing — pure-Kotlin `:core`, Compose Landscape FIM Tower, interactive OpenTopoMap/OSM/Satellite map, offline OSM cache, direct `.gpx` open/share, on-device Auto-Routing (`Valhalla`/`OSRM`/`Nominatim`/`Direct CAP`), **Google Maps Share / `geo:` / Android Auto voice `ACTION_NAVIGATE`**, Live-GPS-only Android Auto cockpit with `NavigationManager` HUD/cluster sync, steering-wheel `MediaSession` & Bluetooth handlebar controls, and 5-language UI localization (`en`/`it`/`de`/`fr`/`es`).
+- See [spec/14-android-and-auto.md](spec/14-android-and-auto.md) for the authoritative Android & Android Auto specification.
 
 ## Rules for Implementing Agents
 
@@ -142,7 +142,7 @@
 
 ---
 
-## Phase 4 — Polish & Quality Gates
+## Phase 4 — Polish & Quality Gates — [x] Completed
 
 ### Task 4.1 — Linting, docs, and editable install
 - **Files:** `README.md`, `pyproject.toml`.
@@ -151,3 +151,24 @@
   - Editable install: `.venv/bin/pip install -e .` and verify `roadbooker --version` works on PATH.
   - Update `README.md` with actual CLI usage and quick-start examples.
 - **Verify:** `.venv/bin/ruff check roadbooker tests && .venv/bin/python -m pytest -v`
+
+---
+
+## Phase 5 — Digital Roadbook, Overpass Graph & Live Web Simulator — [x] Completed
+
+- Implemented `roadbooker/digital.py` (`--format json`, `--auto-rally-zones`) and `OverpassProvider` default (`roadbooker/osm.py`) with multi-branch junction tulips, `maxspeed` zones, 24 landmark categories, gentle-turn suppression (`simple_turn_threshold_deg = 75°`), and elastic road snapping (`osm_snap_radius_m = 120 m`).
+- Implemented side-by-side live web simulator (`roadbooker/sim.py`, `roadbooker/web/`, `roadbooker-sim`) with real map tiles, replay (`1×–10×`), ODO drift, Free Steer (`WASD`), Day/Night theme, and `AA 16:9` head-unit preview (`node --test tests/test_sim_engine.mjs`: 6/6 passed).
+- High-sunlight single-border visual overhaul across A5 SVGs (`#003EB3` deep blue, `#FFF05A` active yellow, enlarged CAP/ODO) and regenerated `test/golden/page-1..2.svg`.
+
+---
+
+## Phase 6 — Self-Reliant Android Phone/Tablet & Android Auto App — [x] Completed (`v0.2.1`)
+
+- Pure-Kotlin `:core` engine mirroring GPX parsing (XML-safe, BOM-tolerant), Overpass OSM graph, analyzer, and `RallySimEngine`.
+- Jetpack Compose phone/tablet app with Portrait cockpit, Landscape FIM Roadbook Tower (`BoxWithConstraints` full active-note visibility), interactive OpenTopoMap/OSM/Satellite map (`SlippyTileCache`), `FLAG_KEEP_SCREEN_ON`, direct `.gpx` open/share, and permanent offline OSM disk caching.
+- Native Android Auto `CarAppService` (`NAVIGATION`, `minCarApiLevel = 2`, API 36 build in Docker `roadbooker/android-sdk:36`): icon-only `MapActionStrip`, Live-GPS-only policy (no `SIM`), `CarHudTripBuilder` + `NavigationManager` HUD/cluster sync, and `SearchTemplate` auto-routing.
+- On-device Auto-Routing (`RoutePlanner.kt`: Nominatim, Valhalla Enduro/Backroads/Fast, OSRM fallbacks, offline Direct CAP, multi-waypoint support, persisted `lastRouteProfile`).
+- External navigation import (`MapLinkParser.kt`): Google Maps Share (`maps.app.goo.gl`, EU consent unwrap, exact `!3d/!4d` pins, multi-stop `/maps/dir/`), `geo:` / `google.navigation:` URIs, OSM/Apple Maps links, and Android Auto voice `CarContext.ACTION_NAVIGATE`.
+- Hardware controls: Bluetooth handlebar `KeyEvent` mapping + car steering-wheel `MediaSession` controls (`RallyMediaButtonController.kt`).
+- 5-language localization (`en`, `it`, `de`, `fr`, `es`) via `locales_config.xml`.
+- Automated Google Play Internal Testing releases up to **`v12 (0.2.1)`** (`ch.pedretti.roadbooker`).
