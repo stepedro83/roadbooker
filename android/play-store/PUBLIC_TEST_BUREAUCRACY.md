@@ -5,18 +5,11 @@ This kit contains copy-paste-ready answers for every Google Play Console form re
 
 ---
 
-## 1. Privacy Policy & Developer Website (GitHub Pages — 3 clicks)
+## 1. Privacy Policy & Developer Website (GitHub Pages — LIVE)
 
-Both pages are committed in `docs/`:
-- Landing page: `docs/index.html`
-- Privacy Policy: `docs/privacy-policy.html` (synced byte-for-byte with `android/play-store/privacy-policy.html`)
-
-To publish them on HTTPS:
-1. Open GitHub → `stepedro83/roadbooker` → **Settings → Pages**.
-2. Under **Build and deployment → Source**, choose **Deploy from a branch** → Branch `master`, Folder **`/docs`** → **Save**.
-3. Wait ~1 minute and copy these two URLs into Play Console:
-   - **Privacy Policy URL:** `https://stepedro83.github.io/roadbooker/privacy-policy.html`
-   - **Developer Website:** `https://stepedro83.github.io/roadbooker/`
+Both pages are published and verified **HTTP 200 OK**:
+- **Developer Website:** `https://stepedro83.github.io/roadbooker/` (`docs/index.html`) — **already saved in Play Console** (`edit=15771968872096195114`)
+- **Privacy Policy URL:** `https://stepedro83.github.io/roadbooker/privacy-policy.html` (`docs/privacy-policy.html`, synced byte-for-byte with `android/play-store/privacy-policy.html`) — paste this URL under **App Content → Privacy Policy** in Play Console Web UI.
 
 ---
 
@@ -75,12 +68,15 @@ Play Console requires a short justification **and** a 30–60 s screen recording
 
 ---
 
-## 4. Store Listing Copy (5 Languages — Ready to Paste)
+## 4. Store Listing Copy & Assets (5 Languages — Pushed via Play API)
 
-**Required screenshots to upload:**
-- **Phone:** at least **2** (recommended: 1 Portrait cockpit, 1 Landscape FIM Tower, 1 Interactive OpenTopoMap view, 1 Auto-Route dialog).
-- **Android Auto:** at least **1** (16:9 cockpit screenshot captured from DHU or head unit).
-- **Already uploaded:** `icon-512.png` (512×512) & `feature-graphic-1024x500.png` (1024×500).
+**All 5 localized store listings (`en-US`, `it-IT`, `de-DE`, `fr-FR`, `es-ES`), `contactEmail`, and `contactWebsite` are already committed via Play Developer API (`edit=15771968872096195114`).**
+
+**Current Play Console asset status (`en-US`):**
+- [x] `icon-512.png` (`512×512`) — **uploaded** (`1`)
+- [x] `feature-graphic-1024x500.png` (`1024×500`) — **uploaded** (`1`)
+- [ ] **Phone screenshots (`phoneScreenshots`):** `0` uploaded — upload at least **2** direct UI screenshots (recommended: Portrait cockpit, Landscape FIM Tower, Interactive OpenTopoMap view, Auto-Route dialog).
+- [ ] **Android Auto screenshot:** real in-car cropped `1920×1080` photo saved at [`screenshots/android-auto-cockpit-1920x1080.jpg`](screenshots/android-auto-cockpit-1920x1080.jpg) (note: Google Play prefers direct UI screenshots for Play Store review, so adding a direct DHU capture alongside or in place of a dash photo is recommended).
 
 | Locale | Short Description (≤ 80 chars) |
 | :--- | :--- |
@@ -90,8 +86,7 @@ Play Console requires a short justification **and** a 30–60 s screen recording
 | **`fr-FR`** | `Roadbook rallye FIM, tripmeter ICO et cockpit Android Auto depuis un GPX.` |
 | **`es-ES`** | `Roadbook rally FIM, tripmeter ICO y cockpit Android Auto desde tracks GPX.` |
 
-### Full Descriptions (optional additions for `de-DE`, `fr-FR`, `es-ES`)
-*(Note: `en-US` and `it-IT` are already live on Play Console — update them with Google Maps Share & `ACTION_NAVIGATE` details if desired.)*
+### Full Descriptions (live on Play Console in all 5 locales)
 
 - **`en-US`:** Turn any `.gpx` track, shared Google Maps link, or voice command into a live FIM cross-country rally roadbook, ICO tripmeter, and Android Auto cockpit — 100% on-device with no ads, no accounts, and no subscription. Features Landscape FIM Roadbook Tower, OpenTopoMap/OSM/Satellite maps, Overpass OSM junctions & 24 landmark types cached offline, Valhalla/OSRM Auto-Routing (Enduro, Scenic Moto, Fast Road, offline Direct CAP), `NavigationManager` HUD/cluster sync, steering-wheel media controls, and Bluetooth handlebar remote support.
 - **`it-IT`:** Trasforma qualsiasi traccia `.gpx`, link condiviso da Google Maps o comando vocale in un roadbook rally FIM, tripmeter ICO e cockpit Android Auto — 100% sul dispositivo, senza pubblicità né abbonamenti. Include modalità Torre FIM orizzontale, mappe OpenTopoMap/OSM/Satellite offline, bivi e 24 tipi di riferimenti OSM, Auto-Routing Valhalla/OSRM (Enduro, Moto Panoramico, Strada Veloce, CAP Diretto offline), sync HUD/cruscotto via `NavigationManager`, comandi al volante e telecomandi Bluetooth da manubrio.

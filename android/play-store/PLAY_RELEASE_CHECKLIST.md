@@ -7,9 +7,11 @@
 - [x] Docker build script (`./android/build.sh test|debug|release|play`, API 36).
 - [x] Android Auto `NavigationTemplate` surface dashboard (`automotive_app_desc.xml`, `NAVIGATION` category, icon-only `MapActionStrip`, `NavigationManager` HUD sync, voice `ACTION_NAVIGATE`).
 - [x] Adaptive launcher icon, `icon-512.png`, `feature-graphic-1024x500.png`, 5-language UI (`en`, `it`, `de`, `fr`, `es`).
-- [x] Updated privacy policy (`privacy-policy.md` + `privacy-policy.html` + GitHub Pages `docs/privacy-policy.html`).
+- [x] Updated privacy policy & landing page LIVE on GitHub Pages (`https://stepedro83.github.io/roadbooker/` and `/privacy-policy.html`, HTTP 200 OK).
+- [x] Play Store developer website & all 5 localized listings (`en-US`, `it-IT`, `de-DE`, `fr-FR`, `es-ES`) pushed via Play Developer API (`edit=15771968872096195114`).
+- [x] Real Android Auto cockpit photo cropped (`1920×1080`) in `docs/images/android-auto-real.jpg` and `android/play-store/screenshots/android-auto-cockpit-1920x1080.jpg`.
 - [x] **`v12 (0.2.1)`** live on Google Play **Internal Testing** (`https://play.google.com/apps/internaltest/4701056163483976517`).
-- [ ] **Next — Closed Testing (12 testers × 14 days) & Android Auto QA:** follow [`PUBLIC_TEST_BUREAUCRACY.md`](PUBLIC_TEST_BUREAUCRACY.md).
+- [ ] **Next — Closed Testing (12 testers × 14 days) & Android Auto QA:** follow [`PUBLIC_TEST_BUREAUCRACY.md`](PUBLIC_TEST_BUREAUCRACY.md) (upload 2+ direct phone screenshots, App Content forms, 30–60 s `FOREGROUND_SERVICE_LOCATION` video, Google Group + promote to `alpha`).
 
 ## 2. Generate Release Upload Keystore (Run Once, Keep Outside Git)
 ```sh

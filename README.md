@@ -33,8 +33,17 @@ Roadbooker FIM (`ch.pedretti.roadbooker`) is currently in **Google Play Testing*
 Roadbooker ships as a native **`CarAppService`** (`NAVIGATION` category, `minCarApiLevel = 2`) rendering directly onto the Android Auto **`NavigationTemplate`** surface:
 
 <p align="center">
+  <img src="docs/images/android-auto-real.jpg" alt="Roadbooker FIM running live on an Android Auto head unit" width="100%" />
+</p>
+
+<details>
+<summary><b>View 16:9 Android Auto cockpit layout diagram</b></summary>
+
+<p align="center">
   <img src="docs/images/android-auto-cockpit.svg" alt="Roadbooker FIM Android Auto 16:9 cockpit mockup" width="100%" />
 </p>
+
+</details>
 
 - **Rolling 3-row FIM roadbook** on the right with marginal badges, blue total-km bands, short-distance green highlights & `↓` arrows, real multi-branch junction tulips, danger `!!!` frames, and directional landmark pictograms.
 - **Rally instrument cluster** on the left with `CAP` compass heading, blue **ICO ODO**, partial distance, live speed & elevation, active **`DZ`** speed-limit radar sign, and green **`WP OPEN`** repeater pill (distance + bearing to waypoint).
