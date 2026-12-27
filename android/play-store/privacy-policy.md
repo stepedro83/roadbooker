@@ -1,6 +1,6 @@
 # Roadbooker FIM — Privacy Policy
 
-**Last updated:** 2026-12-26
+**Last updated:** 2026-12-27
 **Developer:** Stefano Pedretti (`ch.pedretti.roadbooker`)
 
 ## 1. Location Data (GPS / GNSS)
@@ -20,4 +20,4 @@ Roadbooker has **no developer backend server**. Network requests occur only to p
 - Clearing app storage or uninstalling the app permanently removes all data.
 
 ## 4. Contact
-- For questions regarding this privacy policy, open an issue in the repository or contact the developer via Google Play Console listing details.
+- For questions regarding this privacy policy, email **stefano.pedretti@gmail.com** or open an issue at https://github.com/stepedro83/roadbooker/issues.

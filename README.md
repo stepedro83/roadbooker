@@ -18,6 +18,16 @@
 
 ---
 
+## Join the Beta / Android Auto Demo
+
+Roadbooker FIM (`ch.pedretti.roadbooker`) is currently in **Google Play Testing** (`v0.2.1`, API 36) — installing from Play Store lets Android Auto recognize the app natively without Developer Mode or *Unknown Sources*.
+
+- **Request access by email:** [stefano.pedretti@gmail.com](mailto:stefano.pedretti@gmail.com?subject=Roadbooker%20FIM%20Beta%20Access) — include your **Google Play Gmail address** and your phone/car (or bike/remote) setup.
+- **Request access via GitHub Issue:** [Open a Beta / Demo Access request](https://github.com/stepedro83/roadbooker/issues/new?template=beta-access.md) *(for privacy, send your Gmail address by email and reference the issue number)*.
+- **Play Store opt-in link (after your Gmail is added):** https://play.google.com/apps/internaltest/4701056163483976517
+
+---
+
 ## Android Auto — Rally Cockpit on Your Head Unit
 
 Roadbooker ships as a native **`CarAppService`** (`NAVIGATION` category, `minCarApiLevel = 2`) rendering directly onto the Android Auto **`NavigationTemplate`** surface:
@@ -187,5 +197,6 @@ Android Auto template validation (`:app:testDebugUnitTest` — `NavigationTempla
 - [`spec/`](spec/README.md) — FIM roadbook format, rendering, symbol catalog, notation, and OSM pipeline specifications
 - [`spec/14-android-and-auto.md`](spec/14-android-and-auto.md) — Android Phone/Tablet & Android Auto (`v0.2.1`) architecture, Maps Share / `ACTION_NAVIGATE`, HUD sync & controls
 - [`plan.md`](plan.md) — implementation roadmap (Phases 0–6 completed)
+- **Contact & Beta Demo:** [stefano.pedretti@gmail.com](mailto:stefano.pedretti@gmail.com?subject=Roadbooker%20FIM%20Beta%20Access) · [GitHub Issues](https://github.com/stepedro83/roadbooker/issues)
 - **Privacy:** Zero ads, zero tracking, zero developer servers. See [`android/play-store/privacy-policy.md`](android/play-store/privacy-policy.md).
 - **License:** [GNU General Public License v3.0](LICENSE)

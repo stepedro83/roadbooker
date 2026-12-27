@@ -7,46 +7,55 @@
   <style>
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      max-width: 720px;
+      max-width: 760px;
       margin: 40px auto;
       padding: 0 20px;
       line-height: 1.6;
-      color: #1a202c;
+      color: #111827;
       background: #f8fafc;
     }
     .card {
-      background: #fff;
-      border: 1px solid #e2e8f0;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
       border-radius: 12px;
       padding: 28px 32px;
     }
-    h1 { color: #0055cc; margin-top: 0; }
-    h2 { margin-top: 24px; font-size: 1.15rem; }
-    .meta { color: #64748b; font-size: 0.9rem; margin-bottom: 20px; }
+    h1 { color: #003EB3; margin-top: 0; }
+    h2 { margin-top: 24px; font-size: 1.15rem; color: #0f172a; }
+    .meta { color: #475569; font-size: 0.92rem; margin-bottom: 20px; }
     code { background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-size: 0.9em; }
+    a { color: #003EB3; }
+    ul { padding-left: 22px; }
+    li { margin-bottom: 8px; }
   </style>
 </head>
 <body>
   <div class="card">
     <h1>Roadbooker FIM — Privacy Policy</h1>
     <div class="meta">
-      <strong>Last updated:</strong> 2026-12-25<br>
+      <strong>Last updated:</strong> 2026-12-27<br>
       <strong>Developer:</strong> Stefano Pedretti (<code>ch.pedretti.roadbooker</code>)
     </div>
 
     <h2>1. Location Data (GPS / GNSS)</h2>
-    <p>Roadbooker uses precise device location (<code>ACCESS_FINE_LOCATION</code> / <code>ACCESS_COARSE_LOCATION</code>) and compass sensors solely to display your heading (CAP), compute tripmeter distance (ODO / Partial), validate rally waypoints, and alert on speed zones (DZ / FZ).</p>
-    <p>All GPS tracks, imported GPX files, and tripmeter calculations are processed <strong>locally on your device</strong>. Location history is <strong>never</strong> transmitted to the developer or any third-party analytics service.</p>
+    <p>Roadbooker uses precise device location (<code>ACCESS_FINE_LOCATION</code> / <code>ACCESS_COARSE_LOCATION</code>) and compass sensors solely to display your heading (<code>CAP</code>), compute tripmeter distance (<code>ODO</code> / Partial), validate rally waypoints, sync turn-by-turn cues to Android Auto HUD/clusters, and alert on speed zones (<code>DZ</code> / <code>FZ</code>).</p>
+    <p>All GPS tracks, imported GPX files, and tripmeter calculations are processed <strong>locally on your device</strong>. Location history is <strong>never</strong> transmitted to the developer or any third-party analytics or advertising service.</p>
 
-    <h2>2. Optional OpenStreetMap (Overpass) Lookups</h2>
-    <p>When importing or enriching a GPX track with online connectivity, the app sends sampled coordinates of the imported GPX route to the public OpenStreetMap Overpass API (<code>https://overpass-api.de/api/interpreter</code>) to fetch road surface types, intersections, speed limits, and navigation landmarks (buildings, forests, water, gates, villages).</p>
-    <p>Results are cached permanently on your device so riding requires no internet connection.</p>
+    <h2>2. Optional User-Triggered Public Services</h2>
+    <p>Roadbooker has <strong>no developer backend server</strong>. Network requests occur only to public third-party services when you trigger the corresponding feature:</p>
+    <ul>
+      <li><strong>OpenStreetMap Overpass API</strong> (<code>https://overpass-api.de/api/interpreter</code>): sends sampled coordinates of an imported or routed GPX track to fetch road types, intersections, speed limits, and landmarks. Results are cached permanently on your device for offline riding.</li>
+      <li><strong>OpenStreetMap Nominatim</strong> (<code>https://nominatim.openstreetmap.org</code>): sends your typed search query (or shared text destination) when you use <strong>Auto-Route</strong> or share an address without coordinates.</li>
+      <li><strong>Valhalla &amp; OSRM Routing</strong> (<code>https://valhalla1.openstreetmap.de</code>, <code>https://routing.openstreetmap.de</code>, <code>https://router.project-osrm.org</code>): sends origin/destination coordinates (and optional intermediate waypoints) only when you ask the app to compute a route. Selecting <strong>Direct CAP</strong> performs offline straight-line routing with no network call.</li>
+      <li><strong>Public Map Tiles</strong> (OpenTopoMap, OpenStreetMap, Esri World Imagery): fetched and cached locally when you open the interactive map view.</li>
+      <li><strong>Short Map Link Resolution</strong> (<code>maps.app.goo.gl</code>, <code>goo.gl/maps</code>, <code>g.co</code>): followed only when you explicitly share or open a shortened Google Maps link with Roadbooker to extract destination coordinates.</li>
+    </ul>
 
     <h2>3. Data Storage &amp; Deletion</h2>
-    <p>Imported GPX files, compiled roadbooks, and OSM caches are stored strictly inside the app's private storage. Clearing app storage or uninstalling the app permanently removes all data.</p>
+    <p>Imported GPX files, compiled roadbooks, cached map tiles, recent destinations, preferences (including last routing profile), and OSM caches are stored strictly inside the app's private storage. Clearing app storage or uninstalling the app permanently removes all data.</p>
 
     <h2>4. Contact</h2>
-    <p>For questions regarding this privacy policy, contact the developer using the email address listed in the Google Play Console store listing for <code>ch.pedretti.roadbooker</code>.</p>
+    <p>For questions regarding this privacy policy, email <a href="mailto:stefano.pedretti@gmail.com">stefano.pedretti@gmail.com</a> or open an issue at <a href="https://github.com/stepedro83/roadbooker/issues">github.com/stepedro83/roadbooker/issues</a>.</p>
   </div>
 </body>
 </html>

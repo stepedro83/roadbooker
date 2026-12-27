@@ -2,12 +2,14 @@
 
 **Google Play Developer Account ID:** `<YOUR_PLAY_DEVELOPER_ACCOUNT_ID>`
 
-## 1. While Play Console Verification Completes (Ready Now)
+## 1. Status (2026-12-27)
 - [x] Gradle multi-module project (`:core` pure Kotlin + `:app` Phone/Tablet Compose + Android Auto `CarAppService`).
-- [x] Docker build script (`./android/build.sh test|debug|release`).
-- [x] Android Auto `NavigationTemplate` surface dashboard (`automotive_app_desc.xml`, `NAVIGATION` category, `ActionStrip` + `MapActionStrip`).
-- [x] Adaptive launcher icon (`ic_launcher_foreground.xml` / `ic_launcher_background.xml`).
-- [x] Draft privacy policy (`android/play-store/privacy-policy.md`).
+- [x] Docker build script (`./android/build.sh test|debug|release|play`, API 36).
+- [x] Android Auto `NavigationTemplate` surface dashboard (`automotive_app_desc.xml`, `NAVIGATION` category, icon-only `MapActionStrip`, `NavigationManager` HUD sync, voice `ACTION_NAVIGATE`).
+- [x] Adaptive launcher icon, `icon-512.png`, `feature-graphic-1024x500.png`, 5-language UI (`en`, `it`, `de`, `fr`, `es`).
+- [x] Updated privacy policy (`privacy-policy.md` + `privacy-policy.html` + GitHub Pages `docs/privacy-policy.html`).
+- [x] **`v12 (0.2.1)`** live on Google Play **Internal Testing** (`https://play.google.com/apps/internaltest/4701056163483976517`).
+- [ ] **Next — Closed Testing (12 testers × 14 days) & Android Auto QA:** follow [`PUBLIC_TEST_BUREAUCRACY.md`](PUBLIC_TEST_BUREAUCRACY.md).
 
 ## 2. Generate Release Upload Keystore (Run Once, Keep Outside Git)
 ```sh
