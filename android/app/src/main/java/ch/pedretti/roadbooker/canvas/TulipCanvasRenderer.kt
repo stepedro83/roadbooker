@@ -559,6 +559,19 @@ object TulipCanvasRenderer {
             canvas.drawCircle(tx, ty, 9f, lmRing)
         }
 
+        // Return-to-track vector when off-track
+        val nLat = snapshot.nearestTrackLat
+        val nLon = snapshot.nearestTrackLon
+        if (snapshot.isOffTrack && nLat != null && nLon != null) {
+            val retPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 5f
+                color = DANGER_RED
+                pathEffect = DashPathEffect(floatArrayOf(12f, 8f), 0f)
+            }
+            canvas.drawLine(px(snapshot.lon), py(snapshot.lat), px(nLon), py(nLat), retPaint)
+        }
+
         // Vehicle arrow
         val vx = px(snapshot.lon)
         val vy = py(snapshot.lat)
@@ -581,6 +594,26 @@ object TulipCanvasRenderer {
         }
         canvas.drawPath(arrow, arrowOutline)
         canvas.restore()
+
+        // Off-track high-contrast warning banner at top-center of map
+        if (snapshot.isOffTrack) {
+            val warnText = "OFF TRACK · ${snapshot.offTrackMeters.toInt()} m · CAP %03d°"
+                .format(snapshot.returnToTrackBearingDeg ?: 0)
+            val warnTp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                typeface = Typeface.DEFAULT_BOLD
+                textAlign = Paint.Align.CENTER
+                textSize = max(18f, min(rect.width(), rect.height()) * 0.045f)
+            }
+            val tw = warnTp.measureText(warnText)
+            val bh = warnTp.textSize * 1.7f
+            val bx = rect.centerX()
+            val by = rect.top + 10f
+            val warnRect = RectF(bx - tw / 2f - 16f, by, bx + tw / 2f + 16f, by + bh)
+            val warnBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = DANGER_RED }
+            canvas.drawRoundRect(warnRect, 10f, 10f, warnBg)
+            canvas.drawText(warnText, bx, warnRect.centerY() + warnTp.textSize * 0.35f, warnTp)
+        }
 
         // Attribution label in bottom-left corner
         val attrText = layer.attribution
@@ -717,14 +750,29 @@ object TulipCanvasRenderer {
                 canvas.drawText(dz.limitKph.toString(), signX, signY + tp.textSize * 0.34f, tp)
             }
 
-            snapshot.openWaypoint?.let { wp ->
-                val pillTop = leftRect.bottom - leftRect.height() * 0.13f
-                val pill = RectF(leftRect.left + 10f, pillTop, leftRect.right - 10f, leftRect.bottom - 10f)
-                cardPaint.color = SPEED_GREEN
+            if (snapshot.isOffTrack) {
+                val offTop = leftRect.bottom - leftRect.height() * 0.13f
+                val pill = RectF(leftRect.left + 10f, offTop, leftRect.right - 10f, leftRect.bottom - 10f)
+                cardPaint.color = DANGER_RED
                 canvas.drawRoundRect(pill, 10f, 10f, cardPaint)
                 tp.color = Color.WHITE
-                tp.textSize = pill.height() * 0.54f
-                canvas.drawText("${wp.name} · ${wp.distM.toInt()}m", pill.centerX(), pill.centerY() + tp.textSize * 0.34f, tp)
+                tp.textSize = pill.height() * 0.50f
+                canvas.drawText(
+                    "OFF TRACK ${snapshot.offTrackMeters.toInt()}m · %03d°".format(snapshot.returnToTrackBearingDeg ?: 0),
+                    pill.centerX(),
+                    pill.centerY() + tp.textSize * 0.34f,
+                    tp,
+                )
+            } else {
+                snapshot.openWaypoint?.let { wp ->
+                    val pillTop = leftRect.bottom - leftRect.height() * 0.13f
+                    val pill = RectF(leftRect.left + 10f, pillTop, leftRect.right - 10f, leftRect.bottom - 10f)
+                    cardPaint.color = SPEED_GREEN
+                    canvas.drawRoundRect(pill, 10f, 10f, cardPaint)
+                    tp.color = Color.WHITE
+                    tp.textSize = pill.height() * 0.54f
+                    canvas.drawText("${wp.name} · ${wp.distM.toInt()}m", pill.centerX(), pill.centerY() + tp.textSize * 0.34f, tp)
+                }
             }
         }
 

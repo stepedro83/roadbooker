@@ -94,4 +94,12 @@
     <string name="car_routing_toast">Calcolo rotta verso %1$s…</string>
     <string name="car_import_nav_toast">Importazione destinazione nel roadbook…</string>
     <string name="car_waiting_gps">In attesa del segnale GPS sul telefono</string>
+    <string name="badge_off_track">FUORI TRACCIA · %1$d m · CAP %2$03d°</string>
+    <string name="btn_snap_gps">SNAP GPS</string>
+    <string name="settings_pos_auto_snap">Snap automatico nota da GPS</string>
+    <string name="settings_pos_auto_snap_desc">Allinea automaticamente il tulipano alla posizione GPS sulla traccia</string>
+    <string name="settings_odo_cal">Calibrazione ODO: %1$s%%</string>
+    <string name="settings_odo_cal_desc">Correzione fine distanza tripmeter (da -5% a +5%)</string>
+    <string name="car_snap_fim_toast">SNAP ODO → #%1$d · %2$s km</string>
+    <string name="car_snap_map_toast">SNAP GPS → #%1$d · %2$s km</string>
 </resources>

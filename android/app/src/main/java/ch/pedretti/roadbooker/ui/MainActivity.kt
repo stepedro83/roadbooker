@@ -494,6 +494,7 @@ private fun RoadbookCockpitApp(
                             bundle = bundle,
                             snap = snap,
                             nightMode = ui.nightMode,
+                            recenterTick = ui.mapRecenterTick,
                             modifier = Modifier.weight(0.45f).fillMaxHeight(),
                         )
                         RoadbookScrollPane(
@@ -511,7 +512,7 @@ private fun RoadbookCockpitApp(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                     )
                 }
-                LandscapeTowerControlBar(snap, ui.timeScale)
+                LandscapeTowerControlBar(snap, ui.timeScale, ui.showMap)
             }
         } else {
             Column(
@@ -528,6 +529,7 @@ private fun RoadbookCockpitApp(
                         bundle = bundle,
                         snap = snap,
                         nightMode = ui.nightMode,
+                        recenterTick = ui.mapRecenterTick,
                         modifier = Modifier.fillMaxWidth().height(if (mapExpanded) 400.dp else 240.dp),
                         isPortrait = true,
                         expanded = mapExpanded,
@@ -672,6 +674,29 @@ private fun CompactInstrumentStrip(
             }
         }
 
+        // Off-track high-contrast alert pill
+        if (snap.isOffTrack) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(DangerRed)
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.badge_off_track,
+                        snap.offTrackMeters.toInt(),
+                        snap.returnToTrackBearingDeg ?: 0,
+                    ),
+                    color = Color.White,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 13.sp,
+                )
+            }
+        }
+
         // Open WP repeater pill
         snap.openWaypoint?.let { wp ->
             Row(
@@ -691,7 +716,12 @@ private fun CompactInstrumentStrip(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             IcoButton("-0,01", Modifier.weight(1f), nightMode = ui.nightMode) { RallySessionManager.adjustOdo(-0.01) }
             IcoButton("+0,01", Modifier.weight(1f), nightMode = ui.nightMode) { RallySessionManager.adjustOdo(0.01) }
-            IcoButton("SNAP", Modifier.weight(1f), primary = true, nightMode = ui.nightMode) { RallySessionManager.snapOdo() }
+            IcoButton(
+                label = if (ui.showMap) stringResource(R.string.btn_snap_gps) else "SNAP",
+                modifier = Modifier.weight(1f),
+                primary = true,
+                nightMode = ui.nightMode,
+            ) { RallySessionManager.snapOdo() }
             IcoButton("RST", Modifier.weight(1f), nightMode = ui.nightMode) { RallySessionManager.resetPartial() }
         }
 
@@ -763,6 +793,7 @@ private fun TrailMapView(
     snap: ch.pedretti.roadbooker.core.RallySnapshot,
     nightMode: Boolean,
     modifier: Modifier = Modifier,
+    recenterTick: Long = 0L,
     isPortrait: Boolean = false,
     expanded: Boolean = false,
     onToggleExpand: () -> Unit = {},
@@ -774,6 +805,14 @@ private fun TrailMapView(
     var followRider by remember { mutableStateOf(true) }
     var layer by remember { mutableStateOf(MapLayer.TOPO) }
     var mapSize by remember { mutableStateOf(IntSize.Zero) }
+
+    LaunchedEffect(recenterTick) {
+        if (recenterTick > 0L) {
+            followRider = true
+            centerLat = snap.lat
+            centerLon = snap.lon
+        }
+    }
 
     LaunchedEffect(snap.lat, snap.lon, followRider) {
         if (followRider) {
@@ -953,6 +992,25 @@ private fun LandscapeHeaderTelemetry(
                 )
             }
         }
+        if (snap.isOffTrack) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(DangerRed)
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.badge_off_track,
+                        snap.offTrackMeters.toInt(),
+                        snap.returnToTrackBearingDeg ?: 0,
+                    ),
+                    color = Color.White,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 11.sp,
+                )
+            }
+        }
         snap.openWaypoint?.let { wp ->
             Box(
                 modifier = Modifier
@@ -997,6 +1055,7 @@ private fun LandscapeHeaderTelemetry(
 private fun LandscapeTowerControlBar(
     snap: ch.pedretti.roadbooker.core.RallySnapshot,
     timeScale: Double,
+    showMap: Boolean = false,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().height(36.dp),
@@ -1012,7 +1071,11 @@ private fun LandscapeTowerControlBar(
         TowerBarButton("▼", Modifier.weight(0.8f)) { RallySessionManager.scrollTulip(1) }
         TowerBarButton("-0,01", Modifier.weight(0.9f)) { RallySessionManager.adjustOdo(-0.01) }
         TowerBarButton("+0,01", Modifier.weight(0.9f)) { RallySessionManager.adjustOdo(0.01) }
-        TowerBarButton("SNAP", Modifier.weight(0.9f), active = true) { RallySessionManager.snapOdo() }
+        TowerBarButton(
+            if (showMap) stringResource(R.string.btn_snap_gps) else "SNAP",
+            Modifier.weight(1.05f),
+            active = true,
+        ) { RallySessionManager.snapOdo() }
         TowerBarButton("RST", Modifier.weight(0.8f)) { RallySessionManager.resetPartial() }
         if (snap.mode != DriveMode.LIVE_GPS) {
             TowerBarButton(
@@ -1425,6 +1488,55 @@ private fun SettingsDialog(
                         checked = ui.wheelControlsEnabled,
                         onCheckedChange = { RallySessionManager.setWheelControlsEnabled(it) },
                     )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.settings_pos_auto_snap), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(
+                            stringResource(R.string.settings_pos_auto_snap_desc),
+                            fontSize = 11.sp,
+                            color = Color.Gray,
+                        )
+                    }
+                    Switch(
+                        checked = ui.positionAutoSnap,
+                        onCheckedChange = { RallySessionManager.setPositionAutoSnap(it) },
+                    )
+                }
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        stringResource(
+                            R.string.settings_odo_cal,
+                            String.format(Locale.US, "%+.1f", ui.odoCalibrationPct),
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                    )
+                    Text(stringResource(R.string.settings_odo_cal_desc), fontSize = 11.sp, color = Color.Gray)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { RallySessionManager.setOdoCalibrationPct(ui.odoCalibrationPct - 0.5) },
+                            modifier = Modifier.weight(1f),
+                        ) { Text("−0.5%", fontSize = 11.sp) }
+                        OutlinedButton(
+                            onClick = { RallySessionManager.setOdoCalibrationPct(0.0) },
+                            modifier = Modifier.weight(0.9f),
+                        ) { Text("0%", fontSize = 11.sp) }
+                        OutlinedButton(
+                            onClick = { RallySessionManager.setOdoCalibrationPct(ui.odoCalibrationPct + 0.5) },
+                            modifier = Modifier.weight(1f),
+                        ) { Text("+0.5%", fontSize = 11.sp) }
+                    }
                 }
                 Text(stringResource(R.string.settings_controls_heading), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 Text(

@@ -326,4 +326,127 @@ class RoadbookCoreTest {
         val hasVia = route.points.any { kotlin.math.abs(it.lat - 45.04) < 0.005 && kotlin.math.abs(it.lon - 7.04) < 0.005 }
         assertTrue(hasVia)
     }
+
+    private fun makeLinearBundle(totalSteps: Int = 20, stepLatDeg: Double = 0.001): RoadbookBundle {
+        val track = (0..totalSteps).map { i ->
+            val lat = 45.0 + i * stepLatDeg
+            DigitalTrackPoint(lat, 10.0, 100.0, haversineKm(45.0, 10.0, lat, 10.0), 0.0, TrackSurfaceKind.TRACK)
+        }
+        val distKm = track.last().cumKm
+        val tulips = listOf(
+            DigitalTulip(0, 1, ElementKind.START, 0.0, 0.0, "0,00", "0,00", track[0].lat, 10.0, symbolKey = "DSS", surfaceKind = TrackSurfaceKind.TRACK),
+            DigitalTulip(1, 2, ElementKind.CURVE, track[10].cumKm, track[10].cumKm, formatEuropeanKm(track[10].cumKm), formatEuropeanKm(track[10].cumKm), track[10].lat, 10.0, symbolKey = "TURN_RIGHT", surfaceKind = TrackSurfaceKind.TRACK),
+            DigitalTulip(2, 3, ElementKind.FINISH, distKm, distKm - track[10].cumKm, formatEuropeanKm(distKm), formatEuropeanKm(distKm - track[10].cumKm), track.last().lat, 10.0, symbolKey = "ASS", surfaceKind = TrackSurfaceKind.TRACK),
+        )
+        return RoadbookBundle(
+            stage = StageMeta(1, "STAGE 1", distKm, formatEuropeanKm(distKm), distKm, formatEuropeanKm(distKm), false, Bounds(45.0, 10.0, track.last().lat, 10.0)),
+            track = track,
+            tulips = tulips,
+            speedZones = emptyList(),
+        )
+    }
+
+    @Test
+    fun gnssOdometerFiltersPoorAccuracyJitterSpikesAndAppliesCalibration() {
+        val bundle = makeLinearBundle(totalSteps = 20)
+        val eng = RallySimEngine(bundle)
+        eng.setMode(DriveMode.LIVE_GPS)
+        eng.driftPct = 2.0
+
+        // Seed anchor at start
+        eng.onLiveLocation(45.0, 10.0, 0f, 0f, 100.0, false, 1.0, accuracyM = 5f)
+        assertEquals(0.0, eng.odoKm, 1e-6)
+
+        // Poor accuracy fix (> 30 m) must NOT add distance
+        eng.onLiveLocation(45.0005, 10.0, 10f, 0f, 100.0, true, 1.0, accuracyM = 45f)
+        assertEquals(0.0, eng.odoKm, 1e-6)
+
+        // Sub-deadband jitter (~1.5 m at accuracy 6 m -> deadband 4.0 m) must NOT add distance
+        eng.onLiveLocation(45.000013, 10.0, 1.0f, 0f, 100.0, true, 1.0, accuracyM = 6f)
+        assertEquals(0.0, eng.odoKm, 1e-6)
+
+        // Impossible spike (> 260 km/h in 1 s) re-anchors without adding distance
+        eng.onLiveLocation(45.003, 10.0, 15f, 0f, 100.0, true, 1.0, accuracyM = 5f)
+        assertEquals(0.0, eng.odoKm, 1e-6)
+
+        // Steady movement (~111 m per step at 10 m/s over 8 s -> ~50 km/h) with !hasSpeed fallback
+        val expectedKm = haversineKm(45.003, 10.0, 45.008, 10.0)
+        for (i in 4..8) {
+            eng.onLiveLocation(45.0 + i * 0.001, 10.0, 0f, 0f, 100.0, true, dtSec = 8.0, accuracyM = 5f, hasSpeed = false)
+        }
+        assertEquals(expectedKm * 1.02, eng.odoKm, expectedKm * 0.02)
+    }
+
+    @Test
+    fun offTrackDetectionAndPositionAutoSnap() {
+        val bundle = makeLinearBundle(totalSteps = 20)
+        val eng = RallySimEngine(bundle)
+        eng.setMode(DriveMode.LIVE_GPS)
+        eng.positionAutoSnap = true
+
+        // Start near 0 km, manually push ODO way behind
+        eng.onLiveLocation(45.0, 10.0, 0f, 0f, 100.0, false, 1.0, accuracyM = 5f)
+        eng.adjustOdo(-0.5)
+
+        // Jump along the track past tulip #2 (10 * 0.001 deg = 1.112 km) using valid speed/dt
+        val s1 = eng.onLiveLocation(45.0102, 10.0, 12f, 0f, 100.0, true, dtSec = 5.0, accuracyM = 5f)
+        assertFalse(s1.isOffTrack)
+        assertEquals(1, s1.activeTulipIdx)
+
+        // Move ~80 m east off track (at lat 45 deg, 0.00102 lon ~ 80 m)
+        val sOff = eng.onLiveLocation(45.0102, 10.00102, 10f, 90f, 100.0, true, dtSec = 8.0, accuracyM = 5f)
+        assertTrue(sOff.isOffTrack)
+        assertTrue(sOff.offTrackMeters > 60.0)
+        assertNotNull(sOff.returnToTrackBearingDeg)
+        assertNotNull(sOff.nearestTrackLat)
+        assertNotNull(sOff.nearestTrackLon)
+        assertTrue(eng.drainAudioCues().contains(AudioCue.OFF_TRACK))
+
+        // Move back within 20 m -> clears off-track
+        val sBack = eng.onLiveLocation(45.0102, 10.00018, 10f, 270f, 100.0, true, dtSec = 8.0, accuracyM = 5f)
+        assertFalse(sBack.isOffTrack)
+    }
+
+    @Test
+    fun dualModeSnapFimVsMap() {
+        val bundle = makeLinearBundle(totalSteps = 20)
+        val t1Km = bundle.tulips[1].cumKm // ~1.112 km
+        val eng = RallySimEngine(bundle)
+        eng.setMode(DriveMode.LIVE_GPS)
+        eng.onLiveLocation(45.0, 10.0, 0f, 0f, 100.0, false, 1.0, accuracyM = 5f)
+
+        // 1. FIM mode with autoScroll ON: ODO = t1Km - 0.05 -> snaps FORWARD to nearest tulip #2
+        eng.adjustOdo(t1Km - 0.05)
+        val fimRes = eng.snapOdoFim()
+        assertNotNull(fimRes)
+        assertEquals("FIM", fimRes!!.mode)
+        assertEquals(2, fimRes.tulipMarginal)
+        assertEquals(t1Km, eng.odoKm, 1e-6)
+        assertEquals(t1Km, eng.trueKm, 1e-6)
+        assertEquals(0.0, eng.partialKm, 1e-6)
+        assertTrue(eng.autoScroll)
+
+        // 2. FIM mode after manual scroll: snaps to manually selected tulip #3 and re-enables autoScroll
+        eng.scrollTulip(1)
+        assertFalse(eng.autoScroll)
+        val fimMan = eng.snapOdoFim()
+        assertEquals(3, fimMan!!.tulipMarginal)
+        assertEquals(bundle.stage.distanceKm, eng.odoKm, 1e-6)
+        assertTrue(eng.autoScroll)
+
+        // 3. Map mode: GPS sits near 45.012 (~1.334 km), ODO wrongly at 0.10 -> snaps to GPS track progress
+        eng.reset()
+        eng.setMode(DriveMode.LIVE_GPS)
+        eng.onLiveLocation(45.012, 10.0, 10f, 0f, 100.0, true, 1.0, accuracyM = 5f)
+        eng.adjustOdo(-eng.odoKm + 0.10)
+        val mapRes = eng.snapToGpsPosition()
+        assertNotNull(mapRes)
+        assertEquals("MAP", mapRes!!.mode)
+        val expectedGpsKm = haversineKm(45.0, 10.0, 45.012, 10.0)
+        assertEquals(expectedGpsKm, eng.odoKm, 0.01)
+        assertEquals(expectedGpsKm, eng.trueKm, 0.01)
+        assertEquals(1, eng.activeTulipIdx)
+        assertEquals(expectedGpsKm - t1Km, eng.partialKm, 0.01)
+        assertTrue(eng.autoScroll)
+    }
 }

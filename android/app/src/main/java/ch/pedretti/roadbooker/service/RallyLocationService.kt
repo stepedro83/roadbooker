@@ -21,15 +21,21 @@ class RallyLocationService : Service() {
     private lateinit var fusedClient: FusedLocationProviderClient
     private val callback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
-            val loc = result.lastLocation ?: return
-            RallySessionManager.onLiveLocation(
-                lat = loc.latitude,
-                lon = loc.longitude,
-                speedMps = loc.speed,
-                bearingDeg = loc.bearing,
-                altitudeM = if (loc.hasAltitude()) loc.altitude else null,
-                hasBearing = loc.hasBearing(),
-            )
+            val batch = result.locations.ifEmpty { listOfNotNull(result.lastLocation) }
+                .sortedBy { it.time }
+            for (loc in batch) {
+                RallySessionManager.onLiveLocation(
+                    lat = loc.latitude,
+                    lon = loc.longitude,
+                    speedMps = loc.speed,
+                    bearingDeg = loc.bearing,
+                    altitudeM = if (loc.hasAltitude()) loc.altitude else null,
+                    hasBearing = loc.hasBearing(),
+                    accuracyM = if (loc.hasAccuracy()) loc.accuracy else null,
+                    hasSpeed = loc.hasSpeed(),
+                    fixTimeMs = loc.time,
+                )
+            }
         }
     }
 

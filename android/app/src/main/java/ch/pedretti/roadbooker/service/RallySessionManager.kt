@@ -19,6 +19,7 @@ import ch.pedretti.roadbooker.core.RoadbookBundle
 import ch.pedretti.roadbooker.core.RoutePlanner
 import ch.pedretti.roadbooker.core.RoutePlannerClient
 import ch.pedretti.roadbooker.core.RouteProfile
+import ch.pedretti.roadbooker.core.SnapResult
 import ch.pedretti.roadbooker.data.RoadbookRepository
 import ch.pedretti.roadbooker.data.StoredRoadbook
 import kotlinx.coroutines.CoroutineScope
@@ -58,6 +59,9 @@ data class RallyUiState(
     val lastGpsLon: Double? = null,
     val recentDestinations: List<DestinationCandidate> = emptyList(),
     val lastRouteProfile: RouteProfile = RouteProfile.ENDURO_TRAIL,
+    val positionAutoSnap: Boolean = true,
+    val odoCalibrationPct: Double = 0.0,
+    val mapRecenterTick: Long = 0L,
     val timeScale: Double = 1.0,
 )
 
@@ -67,6 +71,8 @@ object RallySessionManager : SensorEventListener {
     private const val KEY_WHEEL_CONTROLS = "wheel_controls_enabled"
     private const val KEY_RECENT_DESTINATIONS = "recent_destinations"
     private const val KEY_ROUTE_PROFILE = "last_route_profile"
+    private const val KEY_POS_AUTO_SNAP = "position_auto_snap"
+    private const val KEY_ODO_CAL_PCT = "odo_calibration_pct"
     private val json = Json { ignoreUnknownKeys = true }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -99,6 +105,8 @@ object RallySessionManager : SensorEventListener {
             val name = sp.getString(KEY_ROUTE_PROFILE, null)
             if (name.isNullOrBlank()) RouteProfile.ENDURO_TRAIL else RouteProfile.valueOf(name)
         }.getOrDefault(RouteProfile.ENDURO_TRAIL)
+        val savedAutoSnap = sp.getBoolean(KEY_POS_AUTO_SNAP, true)
+        val savedOdoCalPct = sp.getFloat(KEY_ODO_CAL_PCT, 0f).toDouble().coerceIn(-5.0, 5.0)
         SlippyTileCache.init(appCtx)
         repo = RoadbookRepository(appCtx)
         sensorManager = appCtx.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
@@ -119,6 +127,8 @@ object RallySessionManager : SensorEventListener {
             wheelControlsEnabled = wheelOn,
             recentDestinations = recents,
             lastRouteProfile = savedProfile,
+            positionAutoSnap = savedAutoSnap,
+            odoCalibrationPct = savedOdoCalPct,
         )
         if (wheelOn) {
             mediaButtonController?.enable()
@@ -328,6 +338,8 @@ object RallySessionManager : SensorEventListener {
         val eng = RallySimEngine(bundle).also {
             it.setMode(prevMode)
             it.timeScale = _state.value.timeScale
+            it.positionAutoSnap = _state.value.positionAutoSnap
+            it.driftPct = _state.value.odoCalibrationPct
         }
         engine = eng
         _state.value = _state.value.copy(activeId = id, bundle = bundle, snapshot = eng.snapshot())
@@ -361,6 +373,7 @@ object RallySessionManager : SensorEventListener {
                 AudioCue.WP_OPEN -> tg.startTone(ToneGenerator.TONE_PROP_BEEP, 120)
                 AudioCue.WP_VALIDATED -> tg.startTone(ToneGenerator.TONE_PROP_ACK, 200)
                 AudioCue.OVERSPEED -> tg.startTone(ToneGenerator.TONE_SUP_ERROR, 180)
+                AudioCue.OFF_TRACK -> tg.startTone(ToneGenerator.TONE_PROP_NACK, 220)
             }
         }
     }
@@ -372,14 +385,16 @@ object RallySessionManager : SensorEventListener {
         bearingDeg: Float,
         altitudeM: Double?,
         hasBearing: Boolean,
+        accuracyM: Float? = null,
+        hasSpeed: Boolean = true,
+        fixTimeMs: Long = System.currentTimeMillis(),
     ) {
         _state.value = _state.value.copy(lastGpsLat = lat, lastGpsLon = lon)
         val eng = engine ?: return
         if (eng.mode != DriveMode.LIVE_GPS) return
-        val now = System.currentTimeMillis()
-        val dt = if (lastLiveMs == 0L) 1.0 else ((now - lastLiveMs) / 1000.0).coerceIn(0.1, 5.0)
-        lastLiveMs = now
-        val snap = eng.onLiveLocation(lat, lon, speedMps, bearingDeg, altitudeM, hasBearing, dt)
+        val dt = if (lastLiveMs == 0L) 1.0 else ((fixTimeMs - lastLiveMs) / 1000.0).coerceIn(0.1, 5.0)
+        lastLiveMs = fixTimeMs
+        val snap = eng.onLiveLocation(lat, lon, speedMps, bearingDeg, altitudeM, hasBearing, dt, accuracyM, hasSpeed)
         playAudioCues(eng.drainAudioCues())
         _state.value = _state.value.copy(snapshot = snap)
     }
@@ -420,9 +435,37 @@ object RallySessionManager : SensorEventListener {
         pushSnapshot()
     }
 
-    fun snapOdo() {
-        engine?.snapOdoToActiveTulip()
+    /**
+     * Context-aware SNAP:
+     * - Map mode (`showMap == true`): project live GPS onto the GPX track, sync ODO & tulip, re-center map.
+     * - FIM mode (`showMap == false`): snap ICO ODO & progress to the target roadbook tulip (nearest if AUTO, selected if MAN).
+     */
+    fun snapOdo(): SnapResult? {
+        val eng = engine ?: return null
+        val res = if (_state.value.showMap) {
+            val r = eng.snapToGpsPosition()
+            _state.value = _state.value.copy(mapRecenterTick = _state.value.mapRecenterTick + 1L)
+            r
+        } else {
+            eng.snapOdoFim()
+        }
+        toneGen?.startTone(ToneGenerator.TONE_PROP_ACK, 150)
         pushSnapshot()
+        pushWheelMetadata()
+        return res
+    }
+
+    fun setPositionAutoSnap(enabled: Boolean) {
+        prefs?.edit()?.putBoolean(KEY_POS_AUTO_SNAP, enabled)?.apply()
+        engine?.positionAutoSnap = enabled
+        _state.value = _state.value.copy(positionAutoSnap = enabled)
+    }
+
+    fun setOdoCalibrationPct(pct: Double) {
+        val clamped = kotlin.math.round(pct.coerceIn(-5.0, 5.0) * 10.0) / 10.0
+        prefs?.edit()?.putFloat(KEY_ODO_CAL_PCT, clamped.toFloat())?.apply()
+        engine?.driftPct = clamped
+        _state.value = _state.value.copy(odoCalibrationPct = clamped)
     }
 
     fun resetPartial() {

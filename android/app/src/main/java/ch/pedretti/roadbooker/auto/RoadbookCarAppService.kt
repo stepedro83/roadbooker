@@ -496,7 +496,25 @@ class RoadbookCarScreen(carContext: CarContext) : Screen(carContext), SurfaceCal
             .addAction(
                 Action.Builder()
                     .setIcon(carIcon(R.drawable.ic_car_snap))
-                    .setOnClickListener { RallySessionManager.snapOdo() }
+                    .setOnClickListener {
+                        val res = RallySessionManager.snapOdo()
+                        if (res != null) {
+                            val msg = if (res.mode == "MAP") {
+                                carContext.getString(
+                                    R.string.car_snap_map_toast,
+                                    res.tulipMarginal,
+                                    formatEuropeanKm(res.snappedKm),
+                                )
+                            } else {
+                                carContext.getString(
+                                    R.string.car_snap_fim_toast,
+                                    res.tulipMarginal,
+                                    formatEuropeanKm(res.snappedKm),
+                                )
+                            }
+                            CarToast.makeText(carContext, msg, CarToast.LENGTH_SHORT).show()
+                        }
+                    }
                     .build()
             )
             .addAction(

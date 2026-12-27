@@ -27,7 +27,15 @@ enum class AudioCue {
     WP_OPEN,
     WP_VALIDATED,
     OVERSPEED,
+    OFF_TRACK,
 }
+
+data class SnapResult(
+    val mode: String,
+    val tulipMarginal: Int,
+    val snappedKm: Double,
+    val offTrackMeters: Double? = null,
+)
 
 data class LiveWaypointState(
     val tulipIndex: Int,
@@ -81,6 +89,12 @@ data class RallySnapshot(
     val openWaypoint: LiveWaypointState?,
     val waypoints: List<LiveWaypointState>,
     val events: List<RallyEvent>,
+    val offTrackMeters: Double = 0.0,
+    val isOffTrack: Boolean = false,
+    val returnToTrackBearingDeg: Int? = null,
+    val nearestTrackKm: Double? = null,
+    val nearestTrackLat: Double? = null,
+    val nearestTrackLon: Double? = null,
 )
 
 class RallySimEngine(val bundle: RoadbookBundle) {
@@ -92,6 +106,7 @@ class RallySimEngine(val bundle: RoadbookBundle) {
     var mode: DriveMode = DriveMode.REPLAY
         private set
     var autoScroll: Boolean = true
+    var positionAutoSnap: Boolean = true
     var timeScale: Double = 1.0
     var driftPct: Double = 0.0
     var targetSpeedKph: Double = 55.0
@@ -136,6 +151,22 @@ class RallySimEngine(val bundle: RoadbookBundle) {
     private var activeSpeedZone: SpeedZoneState? = null
     private var lastLiveLat: Double? = null
     private var lastLiveLon: Double? = null
+    private var odoAnchorLat: Double? = null
+    private var odoAnchorLon: Double? = null
+    private var offTrackMeters: Double = 0.0
+    private var isOffTrack: Boolean = false
+    private var returnToTrackBearingDeg: Int? = null
+    private var nearestTrackKm: Double? = null
+    private var nearestTrackLat: Double? = null
+    private var nearestTrackLon: Double? = null
+
+    private data class TrackProjection(
+        val trackKm: Double,
+        val projLat: Double,
+        val projLon: Double,
+        val distM: Double,
+        val segBearingDeg: Double,
+    )
 
     init {
         reset()
@@ -166,6 +197,14 @@ class RallySimEngine(val bundle: RoadbookBundle) {
         activeSpeedZone = null
         lastLiveLat = null
         lastLiveLon = null
+        odoAnchorLat = null
+        odoAnchorLon = null
+        offTrackMeters = 0.0
+        isOffTrack = false
+        returnToTrackBearingDeg = null
+        nearestTrackKm = null
+        nearestTrackLat = null
+        nearestTrackLon = null
 
         waypoints.clear()
         for (t in tulips) {
@@ -202,6 +241,8 @@ class RallySimEngine(val bundle: RoadbookBundle) {
         if (newMode == DriveMode.LIVE_GPS) {
             lastLiveLat = null
             lastLiveLon = null
+            odoAnchorLat = null
+            odoAnchorLon = null
         } else {
             speedKph = targetSpeedKph
         }
@@ -223,15 +264,78 @@ class RallySimEngine(val bundle: RoadbookBundle) {
     fun adjustOdo(deltaKm: Double) {
         odoCalibrationKm += deltaKm
         odoKm = max(0.0, odoKm + deltaKm)
-        syncActiveTulip()
+        syncActiveTulipFromKm(odoKm)
+    }
+
+    /**
+     * FIM Mode SNAP: calibrate ICO ODO & progress to the target roadbook tulip.
+     * - If the user manually scrolled (`!autoScroll`), snaps to the selected tulip.
+     * - If `autoScroll` is ON, snaps to the nearest tulip (forward or backward)
+     *   so pressing SNAP when arriving at #2 (1,50) with ODO=1,44 snaps forward to #2.
+     */
+    fun snapOdoFim(): SnapResult? {
+        if (tulips.isEmpty()) return null
+        val targetIdx = if (!autoScroll) {
+            activeTulipIdx.coerceIn(0, tulips.lastIndex)
+        } else {
+            tulips.indices.minByOrNull { kotlin.math.abs(tulips[it].cumKm - odoKm) } ?: activeTulipIdx
+        }
+        val t = tulips[targetIdx]
+        val delta = t.cumKm - odoKm
+        odoCalibrationKm += delta
+        activeTulipIdx = targetIdx
+        odoKm = t.cumKm
+        trueKm = t.cumKm
+        partialKm = 0.0
+        autoScroll = true
+        if (mode == DriveMode.LIVE_GPS && lastLiveLat != null && lastLiveLon != null) {
+            odoAnchorLat = lastLiveLat
+            odoAnchorLon = lastLiveLon
+        }
+        updateWaypointMetrics()
+        updateSpeedZoneState(0.0)
+        emitEvent("odo", "SNAP ODO → #${t.marginal} (${formatEuropeanKm(t.cumKm)} km)")
+        return SnapResult(
+            mode = "FIM",
+            tulipMarginal = t.marginal,
+            snappedKm = t.cumKm,
+            offTrackMeters = if (nearestTrackKm != null) offTrackMeters else null,
+        )
     }
 
     fun snapOdoToActiveTulip() {
-        val t = tulips.getOrNull(activeTulipIdx) ?: return
-        val delta = t.cumKm - odoKm
+        snapOdoFim()
+    }
+
+    /**
+     * Map Mode SNAP: project current GPS coordinates onto the GPX track, sync ODO/trueKm
+     * and jump to the matching roadbook tulip, preserving partial distance since that tulip.
+     */
+    fun snapToGpsPosition(): SnapResult? {
+        val proj = projectOntoTrack(lat, lon) ?: return snapOdoFim()
+        updateTrackProjectionState(proj, emitAlert = false)
+        val delta = proj.trackKm - odoKm
         odoCalibrationKm += delta
-        odoKm = t.cumKm
-        emitEvent("odo", "ODO snapped to ${formatEuropeanKm(t.cumKm)}")
+        trueKm = proj.trackKm
+        odoKm = proj.trackKm
+        autoScroll = true
+        syncActiveTulipFromKm(proj.trackKm)
+        val active = tulips.getOrNull(activeTulipIdx)
+        partialKm = if (active != null) max(0.0, proj.trackKm - active.cumKm) else 0.0
+        if (mode == DriveMode.LIVE_GPS && lastLiveLat != null && lastLiveLon != null) {
+            odoAnchorLat = lastLiveLat
+            odoAnchorLon = lastLiveLon
+        }
+        updateWaypointMetrics()
+        updateSpeedZoneState(0.0)
+        val marg = active?.marginal ?: 1
+        emitEvent("odo", "SNAP GPS → ${formatEuropeanKm(proj.trackKm)} km (#$marg)")
+        return SnapResult(
+            mode = "MAP",
+            tulipMarginal = marg,
+            snappedKm = proj.trackKm,
+            offTrackMeters = proj.distM,
+        )
     }
 
     fun resetPartial() {
@@ -260,7 +364,7 @@ class RallySimEngine(val bundle: RoadbookBundle) {
         capDeg = sBrg
         odoKm = max(0.0, clamped * (1.0 + driftPct / 100.0) + odoCalibrationKm)
         partialKm = 0.0
-        syncActiveTulip()
+        syncActiveTulipFromKm(odoKm)
         updateWaypointMetrics()
         updateSpeedZoneState(0.0)
     }
@@ -281,12 +385,28 @@ class RallySimEngine(val bundle: RoadbookBundle) {
         altitudeM: Double?,
         hasBearing: Boolean,
         dtSec: Double = 1.0,
+        accuracyM: Float? = null,
+        hasSpeed: Boolean = true,
     ): RallySnapshot {
-        val currentKph = max(0.0, speedMps * 3.6)
-        speedKph = currentKph
+        // Reject wildly inaccurate fixes without polluting state or odometer.
+        if (accuracyM != null && accuracyM > 60f) {
+            return snapshot()
+        }
+        val goodAccuracy = accuracyM == null || accuracyM <= 30f
+
+        val prevLat = lastLiveLat
+        val prevLon = lastLiveLon
+        val effectiveKph = if (hasSpeed && speedMps.isFinite() && speedMps >= 0f) {
+            speedMps * 3.6
+        } else if (prevLat != null && prevLon != null && dtSec > 0.1) {
+            (haversineKm(prevLat, prevLon, newLat, newLon) / (dtSec / 3600.0)).coerceAtLeast(0.0)
+        } else {
+            0.0
+        }
+        speedKph = effectiveKph
         if (altitudeM != null && altitudeM.isFinite()) ele = altitudeM
 
-        if (stageState == StageState.READY && currentKph >= 2.0) {
+        if (stageState == StageState.READY && goodAccuracy && effectiveKph >= 2.0) {
             stageState = StageState.RUNNING
             emitEvent("stage", "DSS — Live stage started")
         }
@@ -294,19 +414,35 @@ class RallySimEngine(val bundle: RoadbookBundle) {
             elapsedSec += max(0.0, dtSec)
         }
 
-        // Stationary drift filter: freeze distance integration below 2 km/h
-        val prevLat = lastLiveLat
-        val prevLon = lastLiveLon
-        if (prevLat != null && prevLon != null && currentKph >= 2.0) {
-            val dsKm = haversineKm(prevLat, prevLon, newLat, newLon)
-            if (dsKm < 0.5) {
-                trueKm += dsKm
-                val drifted = dsKm * (1.0 + driftPct / 100.0)
-                odoKm = max(0.0, odoKm + drifted)
-                partialKm = max(0.0, partialKm + drifted)
+        // GNSS odometer with accuracy gate, noise deadband, and spike rejection.
+        if (goodAccuracy) {
+            val anchorLat = odoAnchorLat
+            val anchorLon = odoAnchorLon
+            if (anchorLat == null || anchorLon == null) {
+                odoAnchorLat = newLat
+                odoAnchorLon = newLon
+            } else if (effectiveKph >= 2.0) {
+                val dsAnchorKm = haversineKm(anchorLat, anchorLon, newLat, newLon)
+                val impliedJumpKph = if (dtSec > 0.05) dsAnchorKm / (dtSec / 3600.0) else 0.0
+                if (dsAnchorKm > 0.5 || impliedJumpKph > 260.0) {
+                    // Reject GPS spike: re-anchor without inflating distance.
+                    odoAnchorLat = newLat
+                    odoAnchorLon = newLon
+                } else {
+                    val deadbandM = max(4.0, (accuracyM?.toDouble() ?: 5.0) * 0.65)
+                    if (dsAnchorKm * 1000.0 >= deadbandM) {
+                        trueKm += dsAnchorKm
+                        val drifted = dsAnchorKm * (1.0 + driftPct / 100.0)
+                        odoKm = max(0.0, odoKm + drifted)
+                        partialKm = max(0.0, partialKm + drifted)
+                        odoAnchorLat = newLat
+                        odoAnchorLon = newLon
+                    }
+                }
             }
         }
-        if (hasBearing && currentKph >= 3.0 && bearingDeg.isFinite()) {
+
+        if (hasBearing && effectiveKph >= 3.0 && bearingDeg.isFinite()) {
             capDeg = ((bearingDeg.toDouble() % 360.0) + 360.0) % 360.0
         }
         lat = newLat
@@ -314,7 +450,24 @@ class RallySimEngine(val bundle: RoadbookBundle) {
         lastLiveLat = newLat
         lastLiveLon = newLon
 
-        if (autoScroll) syncActiveTulip()
+        // Track projection, off-track alert (with hysteresis), and GPS position-based auto-snap.
+        val proj = projectOntoTrack(newLat, newLon)
+        if (proj != null) {
+            updateTrackProjectionState(proj, emitAlert = goodAccuracy)
+            if (!isOffTrack && proj.distM <= 40.0) {
+                trueKm = proj.trackKm
+                if (autoScroll && positionAutoSnap) {
+                    syncActiveTulipFromKm(proj.trackKm)
+                } else if (autoScroll) {
+                    syncActiveTulipFromKm(odoKm)
+                }
+            } else if (autoScroll) {
+                syncActiveTulipFromKm(odoKm)
+            }
+        } else if (autoScroll) {
+            syncActiveTulipFromKm(odoKm)
+        }
+
         updateWaypointMetrics()
         updateSpeedZoneState(dtSec)
         return snapshot()
@@ -355,13 +508,14 @@ class RallySimEngine(val bundle: RoadbookBundle) {
             lat = nLat
             lon = nLon
             trueKm += dsKm
+            projectOntoTrack(lat, lon)?.let { updateTrackProjectionState(it, emitAlert = true) }
         }
 
         val drifted = dsKm * (1.0 + driftPct / 100.0)
         odoKm = max(0.0, odoKm + drifted)
         partialKm = max(0.0, partialKm + drifted)
 
-        if (autoScroll) syncActiveTulip()
+        if (autoScroll) syncActiveTulipFromKm(odoKm)
         updateWaypointMetrics()
         updateSpeedZoneState(scaledDt)
         return snapshot()
@@ -395,13 +549,84 @@ class RallySimEngine(val bundle: RoadbookBundle) {
         return TrackSample(sLat, sLon, sEle, sBrg)
     }
 
-    private fun syncActiveTulip() {
+    private fun projectOntoTrack(pLat: Double, pLon: Double): TrackProjection? {
+        if (track.size < 2) return null
+        val cosLat = kotlin.math.cos(Math.toRadians(pLat)).coerceAtLeast(0.1)
+        val degToM = 111_195.0
+        var bestGlobal: TrackProjection? = null
+        var bestLocal: TrackProjection? = null
+
+        for (i in 0 until track.size - 1) {
+            val a = track[i]
+            val b = track[i + 1]
+            val ax = (a.lon - pLon) * degToM * cosLat
+            val ay = (a.lat - pLat) * degToM
+            val bx = (b.lon - pLon) * degToM * cosLat
+            val by = (b.lat - pLat) * degToM
+            val dx = bx - ax
+            val dy = by - ay
+            val lenSq = dx * dx + dy * dy
+            val t = if (lenSq > 1e-6) {
+                (-(ax * dx + ay * dy) / lenSq).coerceIn(0.0, 1.0)
+            } else {
+                0.0
+            }
+            val projX = ax + t * dx
+            val projY = ay + t * dy
+            val distM = kotlin.math.hypot(projX, projY)
+            val projLat = a.lat + (b.lat - a.lat) * t
+            val projLon = a.lon + (b.lon - a.lon) * t
+            val projKm = a.cumKm + (b.cumKm - a.cumKm) * t
+            val segBrg = if (lenSq > 1e-6) bearingDeg(a.lat, a.lon, b.lat, b.lon) else a.bearingDeg
+            val cand = TrackProjection(projKm, projLat, projLon, distM, segBrg)
+
+            if (bestGlobal == null || cand.distM < bestGlobal.distM) {
+                bestGlobal = cand
+            }
+            // Prefer segments near current progress & matching heading on loops/crossings.
+            val nearProgress = kotlin.math.abs(projKm - trueKm) <= 1.5
+            val headingOk = speedKph < 5.0 || kotlin.math.abs(headingDeltaDeg(capDeg, segBrg)) <= 80.0
+            if (nearProgress && headingOk && cand.distM <= 100.0) {
+                if (bestLocal == null || cand.distM < bestLocal.distM) {
+                    bestLocal = cand
+                }
+            }
+        }
+        return bestLocal ?: bestGlobal
+    }
+
+    private fun updateTrackProjectionState(proj: TrackProjection, emitAlert: Boolean) {
+        offTrackMeters = proj.distM
+        nearestTrackKm = proj.trackKm
+        nearestTrackLat = proj.projLat
+        nearestTrackLon = proj.projLon
+        returnToTrackBearingDeg = normalizeHeading360(bearingDeg(lat, lon, proj.projLat, proj.projLon))
+
+        val wasOff = isOffTrack
+        if (!wasOff && proj.distM > 45.0) {
+            isOffTrack = true
+            if (emitAlert) {
+                emitEvent(
+                    "off_track",
+                    "OFF TRACK ${proj.distM.toInt()} m · CAP %03d°".format(returnToTrackBearingDeg ?: 0),
+                    AudioCue.OFF_TRACK,
+                )
+            }
+        } else if (wasOff && proj.distM <= 30.0) {
+            isOffTrack = false
+            if (emitAlert) {
+                emitEvent("on_track", "Back on track (${proj.distM.toInt()} m)")
+            }
+        }
+    }
+
+    private fun syncActiveTulipFromKm(km: Double) {
         if (tulips.isEmpty()) return
         if (stageState == StageState.FINISHED) {
             activeTulipIdx = tulips.lastIndex
             return
         }
-        val refKm = odoKm + 0.015
+        val refKm = km + 0.015
         var idx = 0
         for (i in tulips.indices) {
             if (tulips[i].cumKm <= refKm) idx = i else break
@@ -508,5 +733,11 @@ class RallySimEngine(val bundle: RoadbookBundle) {
         openWaypoint = waypoints.filter { it.status == WaypointStatus.OPEN }.minByOrNull { it.distM },
         waypoints = waypoints.map { it.copy() },
         events = events.toList(),
+        offTrackMeters = offTrackMeters,
+        isOffTrack = isOffTrack,
+        returnToTrackBearingDeg = returnToTrackBearingDeg,
+        nearestTrackKm = nearestTrackKm,
+        nearestTrackLat = nearestTrackLat,
+        nearestTrackLon = nearestTrackLon,
     )
 }

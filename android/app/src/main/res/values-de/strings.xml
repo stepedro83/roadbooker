@@ -94,4 +94,12 @@
     <string name="car_routing_toast">Route nach %1$s…</string>
     <string name="car_import_nav_toast">Ziel wird ins Roadbook importiert…</string>
     <string name="car_waiting_gps">Warte auf GPS-Signal vom Handy</string>
+    <string name="badge_off_track">ABSEITS · %1$d m · CAP %2$03d°</string>
+    <string name="btn_snap_gps">SNAP GPS</string>
+    <string name="settings_pos_auto_snap">GPS-Auto-Snap für Notizen</string>
+    <string name="settings_pos_auto_snap_desc">Aktiven Tulip automatisch an GPS-Position ausrichten</string>
+    <string name="settings_odo_cal">ODO-Kalibrierung: %1$s%%</string>
+    <string name="settings_odo_cal_desc">Feinabgleich des Tripmeters (-5% bis +5%)</string>
+    <string name="car_snap_fim_toast">SNAP ODO → #%1$d · %2$s km</string>
+    <string name="car_snap_map_toast">SNAP GPS → #%1$d · %2$s km</string>
 </resources>
