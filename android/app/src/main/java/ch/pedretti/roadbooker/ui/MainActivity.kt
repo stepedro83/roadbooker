@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -116,13 +117,15 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
 
     private var pendingNavInput: String? = null
+    private var askedNotifPerm: Boolean = false
 
     private val locationPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
-        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+        val locGranted = hasLocationPermission() ||
+            grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        if (granted) {
+        if (locGranted) {
             startLocationService()
             RallySessionManager.setMode(DriveMode.LIVE_GPS)
             val queued = pendingNavInput
@@ -279,14 +282,22 @@ class MainActivity : ComponentActivity() {
         val fineOk = ContextCompat.checkSelfPermission(
             this, Manifest.permission.ACCESS_FINE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
-        if (fineOk) {
+        val notifOk = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(
+            this, Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (fineOk && (notifOk || askedNotifPerm)) {
             startLocationService()
             RallySessionManager.setMode(DriveMode.LIVE_GPS)
         } else {
             val perms = buildList {
-                add(Manifest.permission.ACCESS_FINE_LOCATION)
-                add(Manifest.permission.ACCESS_COARSE_LOCATION)
-                if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+                if (!fineOk) {
+                    add(Manifest.permission.ACCESS_FINE_LOCATION)
+                    add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                }
+                if (Build.VERSION.SDK_INT >= 33 && !notifOk) {
+                    askedNotifPerm = true
+                    add(Manifest.permission.POST_NOTIFICATIONS)
+                }
             }
             locationPermLauncher.launch(perms.toTypedArray())
         }
@@ -399,9 +410,9 @@ private fun RoadbookCockpitApp(
                         WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
                     )
                 )
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 6.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (isLandscape && snap != null) {
                 LandscapeHeaderTelemetry(snap, ui)
@@ -410,24 +421,31 @@ private fun RoadbookCockpitApp(
                     text = "ROADBOOKER",
                     color = Color.White,
                     fontWeight = FontWeight.Black,
-                    fontSize = 13.sp,
+                    fontSize = 11.sp,
+                    maxLines = 1,
                 )
             }
             Spacer(Modifier.weight(1f))
-            SmallTopButton(stringResource(R.string.btn_gpx), onClick = onImportGpx)
-            SmallTopButton(stringResource(R.string.btn_route)) { showRoute = true }
-            SmallTopButton(stringResource(R.string.btn_lib)) { showLibrary = true }
-            SmallTopButton(
-                label = if (snap?.mode == DriveMode.LIVE_GPS) stringResource(R.string.btn_gps) else stringResource(R.string.btn_sim),
-                active = snap?.mode == DriveMode.LIVE_GPS,
-                onClick = onToggleLiveGps,
-            )
-            SmallTopButton(
-                label = stringResource(R.string.btn_map),
-                active = ui.showMap,
-                onClick = { RallySessionManager.toggleMap() },
-            )
-            SmallTopButton(label = "⚙") { showSettings = true }
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                SmallTopButton(stringResource(R.string.btn_gpx), onClick = onImportGpx)
+                SmallTopButton(stringResource(R.string.btn_route)) { showRoute = true }
+                SmallTopButton(stringResource(R.string.btn_lib)) { showLibrary = true }
+                SmallTopButton(
+                    label = if (snap?.mode == DriveMode.LIVE_GPS) stringResource(R.string.btn_gps) else stringResource(R.string.btn_sim),
+                    active = snap?.mode == DriveMode.LIVE_GPS,
+                    onClick = onToggleLiveGps,
+                )
+                SmallTopButton(
+                    label = stringResource(R.string.btn_map),
+                    active = ui.showMap,
+                    onClick = { RallySessionManager.toggleMap() },
+                )
+                SmallTopButton(label = "⚙") { showSettings = true }
+            }
         }
 
         if (ui.loading) {
@@ -587,9 +605,9 @@ private fun SmallTopButton(label: String, active: Boolean = false, onClick: () -
             .background(bg)
             .border(1.dp, Color(0xFF3A4A60), RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 5.dp),
+            .padding(horizontal = 7.dp, vertical = 5.dp),
     ) {
-        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -687,7 +705,7 @@ private fun CompactInstrumentStrip(
                 Text(
                     text = stringResource(
                         R.string.badge_off_track,
-                        snap.offTrackMeters.toInt(),
+                        TulipCanvasRenderer.formatOffTrackDistance(snap.offTrackMeters),
                         snap.returnToTrackBearingDeg ?: 0,
                     ),
                     color = Color.White,
@@ -1002,7 +1020,7 @@ private fun LandscapeHeaderTelemetry(
                 Text(
                     text = stringResource(
                         R.string.badge_off_track,
-                        snap.offTrackMeters.toInt(),
+                        TulipCanvasRenderer.formatOffTrackDistance(snap.offTrackMeters),
                         snap.returnToTrackBearingDeg ?: 0,
                     ),
                     color = Color.White,

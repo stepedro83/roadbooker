@@ -75,7 +75,7 @@ Play Console requires a short justification **and** a 30–60 s screen recording
 **Current Play Console asset status (`en-US`):**
 - [x] `icon-512.png` (`512×512`) — **uploaded** (`1`)
 - [x] `feature-graphic-1024x500.png` (`1024×500`) — **uploaded** (`1`)
-- [ ] **Phone screenshots (`phoneScreenshots`):** `0` uploaded — upload at least **2** direct UI screenshots (recommended: Portrait cockpit, Landscape FIM Tower, Interactive OpenTopoMap view, Auto-Route dialog).
+- [x] **Phone screenshots (`phoneScreenshots`):** **4** direct UI screenshots uploaded for `en-US` and `it-IT` (`edit=10746433206943056743`, saved under `screenshots/phone-*.jpg`).
 - [ ] **Android Auto screenshot:** real in-car cropped `1920×1080` photo saved at [`screenshots/android-auto-cockpit-1920x1080.jpg`](screenshots/android-auto-cockpit-1920x1080.jpg) (note: Google Play prefers direct UI screenshots for Play Store review, so adding a direct DHU capture alongside or in place of a dash photo is recommended).
 
 | Locale | Short Description (≤ 80 chars) |

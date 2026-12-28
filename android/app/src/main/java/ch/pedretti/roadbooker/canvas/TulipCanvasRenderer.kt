@@ -28,6 +28,13 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 object TulipCanvasRenderer {
+    fun formatOffTrackDistance(meters: Double): String =
+        if (meters >= 1000.0) {
+            "${formatEuropeanKm(meters / 1000.0)} km"
+        } else {
+            "${meters.toInt()} m"
+        }
+
     private val TRACK_BLUE = Color.rgb(0, 62, 179)
     private val SHORT_GREEN_BG = Color.rgb(185, 246, 202)
     private val SPEED_GREEN = Color.rgb(27, 127, 42)
@@ -597,7 +604,7 @@ object TulipCanvasRenderer {
 
         // Off-track high-contrast warning banner at top-center of map
         if (snapshot.isOffTrack) {
-            val warnText = "OFF TRACK · ${snapshot.offTrackMeters.toInt()} m · CAP %03d°"
+            val warnText = "OFF TRACK · ${formatOffTrackDistance(snapshot.offTrackMeters)} · CAP %03d°"
                 .format(snapshot.returnToTrackBearingDeg ?: 0)
             val warnTp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
@@ -758,7 +765,7 @@ object TulipCanvasRenderer {
                 tp.color = Color.WHITE
                 tp.textSize = pill.height() * 0.50f
                 canvas.drawText(
-                    "OFF TRACK ${snapshot.offTrackMeters.toInt()}m · %03d°".format(snapshot.returnToTrackBearingDeg ?: 0),
+                    "OFF TRACK ${formatOffTrackDistance(snapshot.offTrackMeters)} · %03d°".format(snapshot.returnToTrackBearingDeg ?: 0),
                     pill.centerX(),
                     pill.centerY() + tp.textSize * 0.34f,
                     tp,

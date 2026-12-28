@@ -94,12 +94,12 @@
     <string name="car_routing_toast">Calcul vers %1$s…</string>
     <string name="car_import_nav_toast">Importation de la destination dans le roadbook…</string>
     <string name="car_waiting_gps">En attente du GPS sur le téléphone</string>
-    <string name="badge_off_track">HORS TRACE · %1$d m · CAP %2$03d°</string>
+    <string name="badge_off_track">HORS TRACE · %1$s · CAP %2$03d°</string>
     <string name="btn_snap_gps">SNAP GPS</string>
     <string name="settings_pos_auto_snap">Snap auto note par GPS</string>
     <string name="settings_pos_auto_snap_desc">Aligne automatiquement la note sur la position GPS</string>
     <string name="settings_odo_cal">Calibration ODO : %1$s%%</string>
-    <string name="settings_odo_cal_desc">Réglage fin de la distance tripmeter (-5% à +5%)</string>
+    <string name="settings_odo_cal_desc" formatted="false">Réglage fin de la distance tripmeter (-5% à +5%)</string>
     <string name="car_snap_fim_toast">SNAP ODO → #%1$d · %2$s km</string>
     <string name="car_snap_map_toast">SNAP GPS → #%1$d · %2$s km</string>
 </resources>
