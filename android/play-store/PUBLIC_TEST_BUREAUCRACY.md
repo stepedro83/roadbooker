@@ -38,6 +38,8 @@ Both pages are published and verified **HTTP 200 OK**:
 ### Foreground Service Declaration (`FOREGROUND_SERVICE_LOCATION`)
 Play Console requires a short justification **and** a 30–60 s screen recording showing the notification while riding/navigating.
 
+- **Verified demo video (public link, `Anyone with the link`, `48 s`, `1080×2340` on `v14 / 0.2.3`):**
+  `https://drive.google.com/file/d/1cAJ7cFPzJAasxQoAY8Kl4fTKIQlaUtEo/view?usp=drivesdk`
 - **Use case:** *Navigation / Turn-by-turn rally tripmeter*
 - **Ready-to-paste justification:**
   > Roadbooker FIM is a live GPS rally navigation and ICO tripmeter app for motorcycles and Android Auto. While riding or driving with the screen locked or projected to an Android Auto head unit, `RallyLocationService` (`foregroundServiceType="location"`) maintains continuous GNSS updates to track heading (CAP), cumulative/partial odometer distance, waypoint validation, speed-zone alerts (DZ/FZ), and live turn-by-turn HUD updates via `NavigationManager`. A persistent notification ("Rally GNSS tracking active") is always displayed while active and stops immediately when the user turns off GPS mode.
