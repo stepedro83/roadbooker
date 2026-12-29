@@ -1,6 +1,6 @@
 # Google Play Public Testing & Production Bureaucracy Kit (`ch.pedretti.roadbooker`)
 
-**Current state (2026-12-27):** **`v12 (0.2.1)`** is live on **Internal Testing** (`https://play.google.com/apps/internaltest/4701056163483976517`).
+**Current state (2026-12-29):** **`v14 (0.2.3)`** is live on **Internal Testing** (`https://play.google.com/apps/internaltest/4701056163483976517`) and **submitted for Closed Testing (`alpha`) review** with Google Group **`roadbooker-fim-testers@googlegroups.com`** (`https://groups.google.com/g/roadbooker-fim-testers`).
 This kit contains copy-paste-ready answers for every Google Play Console form required to move from **Internal Testing** → **Closed Testing (12 testers × 14 days)** → **Open Testing / Production**, including **Android Auto** QA review.
 
 ---
@@ -102,12 +102,13 @@ Play Console requires a short justification **and** a 30–60 s screen recording
 
 Google Play personal developer accounts created after Nov 2023 must run a **Closed Test (`alpha`)** with **≥ 12 opted-in testers continuously for 14 days** before applying for Production / Open Testing access.
 
-1. **Create a Google Group** (e.g. `roadbooker-fim-testers@googlegroups.com`) so you don't have to edit individual emails inside Play Console every time.
+1. **Google Group (created):** **`roadbooker-fim-testers@googlegroups.com`** — https://groups.google.com/g/roadbooker-fim-testers
 2. In Play Console → **Test and release → Testing → Closed testing → Manage track (`alpha`)**:
-   - Under **Testers**, select **Google Groups** and add your group email.
-   - Promote **`v12 (0.2.1)`** from `internal` to `alpha` (or run `play_release.py --track alpha --status completed`).
-   - Copy the new **Closed Testing opt-in URL** (`https://play.google.com/apps/testing/ch.pedretti.roadbooker`) and share it with testers once they join the group.
-3. **Update `README.md` / `docs/index.html`** with the Google Group link once created.
+   - Under **Testers**, select **Google Groups** and add `roadbooker-fim-testers@googlegroups.com`.
+   - Release **`v14 (0.2.3)`** (`versionCode = 14`) submitted for review.
+   - **Closed Testing opt-in URL:** `https://play.google.com/apps/testing/ch.pedretti.roadbooker`
+   - **Play Store URL:** `https://play.google.com/store/apps/details?id=ch.pedretti.roadbooker`
+3. **`README.md` & `docs/index.html`:** already updated with the 2-step self-serve Google Group + Play opt-in links.
 4. **After 14 days**, apply for Production Access in Play Console. Key points to summarize honestly in the questionnaire:
    - How testers were recruited (enduro/rally riders via GitHub & email requests).
    - What feedback was collected (Android Auto `MapActionStrip` icon-only fix, windshield HUD `NavigationManager` sync, steering-wheel `MediaSession` controls, Google Maps Share import, 5-language UI).

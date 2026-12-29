@@ -20,11 +20,17 @@
 
 ## Join the Beta / Android Auto Demo
 
-Roadbooker FIM (`ch.pedretti.roadbooker`) is currently in **Google Play Testing** (`v0.2.1`, API 36) — installing from Play Store lets Android Auto recognize the app natively without Developer Mode or *Unknown Sources*.
+Roadbooker FIM (`ch.pedretti.roadbooker`) is distributed via **Google Play Closed Testing** (`v0.2.3`, API 36) — installing from Play Store lets Android Auto recognize the app natively without Developer Mode or *Unknown Sources*.
 
-- **Request access by email:** [stefano.pedretti@gmail.com](mailto:stefano.pedretti@gmail.com?subject=Roadbooker%20FIM%20Beta%20Access) — include your **Google Play Gmail address** and your phone/car (or bike/remote) setup.
-- **Request access via GitHub Issue:** [Open a Beta / Demo Access request](https://github.com/stepedro83/roadbooker/issues/new?template=beta-access.md) *(for privacy, send your Gmail address by email and reference the issue number)*.
-- **Play Store opt-in link (after your Gmail is added):** https://play.google.com/apps/internaltest/4701056163483976517
+1. **Join the tester Google Group** (using your Google Play account):
+   https://groups.google.com/g/roadbooker-fim-testers (`roadbooker-fim-testers@googlegroups.com`)
+2. **Opt in & install from Google Play:**
+   - Web opt-in: https://play.google.com/apps/testing/ch.pedretti.roadbooker
+   - Google Play Store: https://play.google.com/store/apps/details?id=ch.pedretti.roadbooker
+
+*(Closed Testing `v0.2.3` is currently in Google Play review — joining the Google Group now grants automatic access as soon as review completes.)*
+
+- **Feedback & compatibility reports:** [Open a GitHub Issue](https://github.com/stepedro83/roadbooker/issues/new?template=beta-access.md) or email [stefano.pedretti@gmail.com](mailto:stefano.pedretti@gmail.com?subject=Roadbooker%20FIM%20Beta%20Feedback).
 
 ---
 
